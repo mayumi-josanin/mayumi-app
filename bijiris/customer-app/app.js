@@ -17,7 +17,7 @@ const BIJIRIS_NEW_BADGE_DAYS = 7;
 const BIJIRIS_HISTORY_LIMIT = 8;
 const APP_VERSION = "20260603-01";
 const CACHE_PREFIX = "mayumi-customer-survey-";
-const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v176";
+const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v177";
 const AUTO_CACHE_MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const AUTO_CACHE_MAINTENANCE_KEY = "mayumi_customer_cache_maintenance_at";
 // 前回開いたときの中身。Apps Script は応答までに数秒かかるので、
@@ -6324,7 +6324,10 @@ function renderHomeTicketOwner() {
 //
 // **集計が終わったら false にすること。**出しっぱなしにすると、
 // 正しくなったあとも「まだ違うのかもしれない」と思わせてしまう。
-const 集計中のお知らせを出すか_ = true;
+// 院長 2026-11-29「お知らせを削除」で false に（5名の回数券を数え直して入れ終え、
+// 本番の7名とも使える回数券カードが入っているのを確かめた）。
+// false にすると、回数券を選んでカードが無い・使い切った方は、ふだんどおりアンケートの前で止まる。
+const 集計中のお知らせを出すか_ = false;
 
 function renderHomeTicketNotice() {
   const 枠 = document.querySelector("#homeTicketNotice");
