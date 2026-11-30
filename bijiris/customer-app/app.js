@@ -17,7 +17,7 @@ const BIJIRIS_NEW_BADGE_DAYS = 7;
 const BIJIRIS_HISTORY_LIMIT = 8;
 const APP_VERSION = "20260603-01";
 const CACHE_PREFIX = "mayumi-customer-survey-";
-const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v177";
+const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v178";
 const AUTO_CACHE_MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const AUTO_CACHE_MAINTENANCE_KEY = "mayumi_customer_cache_maintenance_at";
 // 前回開いたときの中身。Apps Script は応答までに数秒かかるので、
@@ -365,6 +365,8 @@ const appState = {
   ticketCardOverride: normalizeActiveTicketCardOverride(loadLocal(TICKET_CARD_OVERRIDE_KEY, null)),
   serverTicketCard: null,
   serverTicketStampAdjustment: 0,
+  // 期間中のモニターの方か（サーバーの顧客の形の monitorActive。院長 2026-11-30）
+  monitorActive: false,
   bijirisFavoritesByCustomer: loadLocal(BIJIRIS_FAVORITES_KEY, {}),
   bijirisReaderStateByCustomer: loadLocal(BIJIRIS_READER_STATE_KEY, {}),
   surveys: [],
@@ -518,6 +520,7 @@ function hydrateFromSnapshot() {
   if (snapshot.serverTicketStampAdjustment !== undefined) {
     appState.serverTicketStampAdjustment = snapshot.serverTicketStampAdjustment;
   }
+  if (snapshot.monitorActive !== undefined) appState.monitorActive = snapshot.monitorActive === true;
 }
 
 function removeLocal(key) {
@@ -1543,6 +1546,15 @@ function getDraftSavedAt(surveyId) {
 
 function getSelectedSurvey() {
   return appState.surveys.find((survey) => survey.id === appState.selectedSurveyId) || null;
+}
+
+// アンケートの一覧に並べるもの（院長 2026-11-30）。
+// 期間中のモニターの方はモニターアンケートだけ。ほかの方にはモニターアンケートを出さない。
+// 履歴の絞り込み（getVisibleSurveyIdSet）には使わない。モニターの方も前の回答は履歴に残して見せる。
+function getListedSurveys() {
+  return appState.surveys.filter((survey) =>
+    appState.monitorActive ? survey.id === MONITOR_SURVEY_ID : survey.id !== MONITOR_SURVEY_ID,
+  );
 }
 
 function getVisibleSurveyIdSet() {
@@ -3663,6 +3675,7 @@ function 前の方の記録を端末から消す_() {
   appState.measurements = [];
   appState.serverTicketCard = null;
   appState.serverTicketStampAdjustment = 0;
+  appState.monitorActive = false;
   appState.drafts = {};
   appState.ticketCardOverride = null;
   removeLocal(LAST_SNAPSHOT_KEY);
@@ -3821,11 +3834,14 @@ async function loadHistory() {
     var 受け取った = normalizeServerCustomerProfile(result.customerProfile);
     appState.serverTicketCard = 受け取った.activeTicketCard || null;
     appState.serverTicketStampAdjustment = 受け取った.ticketStampAdjustment;
+    // 受け取るのは履歴の読み込みからだけ（ほかの道の顧客の形は GAS が作り直していて、この項目が無い）
+    appState.monitorActive = result.customerProfile?.monitorActive === true;
     saveSnapshot({
       history: appState.history,
       measurements: appState.measurements,
       serverTicketCard: appState.serverTicketCard,
       serverTicketStampAdjustment: appState.serverTicketStampAdjustment,
+      monitorActive: appState.monitorActive,
     });
     appState.historyLoading = false;
     appState.historyLoadError = "";
@@ -3977,7 +3993,7 @@ function renderSurveys() {
   surveyList.innerHTML = `
     ${renderPendingNotice()}
     ${renderBijirisHomeNotice()}
-    ${appState.surveys
+    ${getListedSurveys()
       .map((survey) => {
         const availability = getSurveyAvailability(survey);
         const resubmissionBlocked = availability.open && getSurveyResubmissionCooldownRemainingMs(survey.id) > 0;
@@ -6093,7 +6109,8 @@ function countCompletedTicketCardsFromHistory() {
 
 function renderHomeMilestoneReward() {
   if (!homeMilestoneReward) return;
-  if (!hasCustomerSession() || appState.historyLoading || appState.historyLoadError) {
+  // 回数券の節目の特典なので、モニターの方のホームには出さない（期間が終われば戻る）
+  if (!hasCustomerSession() || appState.historyLoading || appState.historyLoadError || isMonitorHome()) {
     homeMilestoneReward.innerHTML = "";
     return;
   }
@@ -6204,10 +6221,15 @@ function computeCampaignCards() {
 // モニターのスタンプカード（院長の依頼 2026-11-16）。モニターアンケートの「施術後」に答えるたびに1つ押す。
 // 枠の数は「何回目のビジリスですか」の選択肢の数（院長が管理画面の 特典 で決める）。
 // いちばん新しい「開始時」から数える（次のモニターでは新しいカードになる）。
-function computeMonitorCard() {
+// 枠の数 ＝「何回目のビジリスですか」の選択肢の数
+function getMonitorStampTotal() {
   const survey = appState.surveys.find((item) => item.id === MONITOR_SURVEY_ID);
   const roundQuestion = survey?.questions?.find((question) => question.id === MONITOR_ROUND_QUESTION_ID);
-  const total = (roundQuestion?.options || []).filter((option) => /^\d+回目/.test(String(option))).length;
+  return (roundQuestion?.options || []).filter((option) => /^\d+回目/.test(String(option))).length;
+}
+
+function computeMonitorCard() {
+  const total = getMonitorStampTotal();
   const events = getVisibleHistoryResponses()
     .filter((response) => response.surveyId === MONITOR_SURVEY_ID)
     .map((response) => {
@@ -6234,8 +6256,14 @@ function computeMonitorCard() {
   return { total: Math.max(total, visits.length), visits, finished };
 }
 
+// 期間中のモニターの方のホームか。読み込み中・読み込めないときは、ふだんの案内のまま。
+function isMonitorHome() {
+  return appState.monitorActive && hasCustomerSession() && !appState.historyLoading && !appState.historyLoadError;
+}
+
 function renderHomeMonitorCard() {
-  const card = computeMonitorCard();
+  // モニターの方は、まだ「開始時」に答えていなくても空のカードを出す（何をすればよいか分かるように）
+  const card = computeMonitorCard() || (appState.monitorActive ? { total: getMonitorStampTotal(), visits: [], finished: false } : null);
   if (!card) return "";
   const stampDates = new Map();
   card.visits.forEach((at, index) => stampDates.set(index + 1, at));
@@ -6270,6 +6298,10 @@ function renderHomeCampaignStatus() {
     return;
   }
   const monitorHtml = renderHomeMonitorCard();
+  if (isMonitorHome()) {
+    homeCampaignStatus.innerHTML = monitorHtml;
+    return;
+  }
   const { completedCount, current } = computeCampaignCards();
   const currentVisits = current.length;
   if (!isCampaignStampEnabled() || (completedCount <= 0 && currentVisits <= 0)) {
@@ -6314,6 +6346,9 @@ function renderHomeTicketOwner() {
   el.textContent = hasCustomerSession() && name
     ? `${name}様のスタンプカードです。`
     : "最新の回答内容から現在の回数券状況を表示します。";
+  // 見出しも、モニターの方はモニターのスタンプに
+  const 見出し = el.closest(".section-head")?.querySelector("h2");
+  if (見出し) 見出し.textContent = isMonitorHome() ? "モニターのスタンプ" : "回数券スタンプ";
 }
 
 // 回数券スタンプの集計が終わるまで出すご案内。
@@ -6355,6 +6390,11 @@ function renderHomeTicketStatus() {
   renderHomeMilestoneReward();
   renderHomeCampaignStatus();
   if (!homeTicketStatus) return;
+  // 期間中のモニターの方は、回数券のカードを隠す（モニターのカードは renderHomeCampaignStatus が出す）
+  if (isMonitorHome()) {
+    homeTicketStatus.innerHTML = "";
+    return;
+  }
   if (!hasCustomerSession()) {
     homeTicketStatus.innerHTML = `<div class="empty">ログインすると回数券スタンプを表示します。</div>`;
     return;
