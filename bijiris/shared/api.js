@@ -363,8 +363,13 @@ window.MayumiSurveyApi = (() => {
     );
   }
 
+  // サーバーから受け取った公開中のアンケート。送信前の組み立てはまずこれで探す。
+  // 同梱の default-surveys.js には「施術後」「計測時」しか無く、モニターアンケートのように
+  // 管理画面で足したアンケートは送れなかった（2026-12-01「回答できるアンケートが見つかりません。」）。
+  let remotePublishedSurveys = [];
+
   function buildLocalResponse(payload, responseId) {
-    const surveys = getDefaultSurveys();
+    const surveys = [...remotePublishedSurveys, ...getDefaultSurveys()];
     const survey = surveys.find((item) => item.id === payload.surveyId && item.status === "published");
     if (!survey) throw new Error("回答できるアンケートが見つかりません。");
 
@@ -889,8 +894,9 @@ window.MayumiSurveyApi = (() => {
           const remoteData = 束 || (await jsonp(gasUrl, "surveys"));
           const remoteSurveys = remoteData.surveys || [];
           if (remoteSurveys.length) {
+            remotePublishedSurveys = remoteSurveys.filter((survey) => survey.status === "published");
             return {
-              surveys: remoteSurveys.filter((survey) => survey.status === "published"),
+              surveys: remotePublishedSurveys,
               dataPolicyText: remoteData.dataPolicyText || "",
               requireConsent: remoteData.requireConsent === false ? false : true,
               consentText: remoteData.consentText || "",
