@@ -1,5 +1,5 @@
-const CACHE_NAME = "mayumi-customer-survey-v179";
-const ASSET_VERSION = "20261201-01";
+const CACHE_NAME = "mayumi-customer-survey-v180";
+const ASSET_VERSION = "20261202-01";
 const APP_ASSETS = [
   "./",
   "./index.html",
