@@ -6442,6 +6442,38 @@ function renderMonitorRecruit() {
   if (button && view.action) button.addEventListener("click", () => openMonitorRecruitSheet(view.action));
 }
 
+// 説明文と画像（院長 2026-12-03）。説明文の中に「[画像1]」と1行で書いた所に画像を出す。
+// 書かれなかった画像は、説明文のあとに順に並べる。画像の住所はサーバーが自分の /media/monitor/ に限っている。
+function renderMonitorRecruitBody(r) {
+  const images = Array.isArray(r.images) ? r.images.filter((u) => /^https:\/\//.test(String(u))) : [];
+  const used = new Set();
+  const parts = [];
+  let text = [];
+  const flush = () => {
+    const t = text.join("\n").replace(/^\n+|\n+$/g, "");
+    if (t) parts.push(`<p class="body">${escapeHtml(t)}</p>`);
+    text = [];
+  };
+  const imageTag = (index) =>
+    `<img class="recruit-image" src="${escapeHtml(images[index])}" alt="" loading="lazy" />`;
+  String(r.body || "").split("\n").forEach((line) => {
+    const m = /^\s*\[画像\s*(\d+)\]\s*$/.exec(line);
+    const index = m ? Number(m[1]) - 1 : -1;
+    if (m && images[index]) {
+      flush();
+      parts.push(imageTag(index));
+      used.add(index);
+    } else {
+      text.push(line);
+    }
+  });
+  flush();
+  images.forEach((_, index) => {
+    if (!used.has(index)) parts.push(imageTag(index));
+  });
+  return parts.join("");
+}
+
 function closeMonitorRecruitSheet() {
   document.querySelector("#monitorRecruitSheet")?.remove();
   document.body.style.overflow = "";
@@ -6472,7 +6504,7 @@ function openMonitorRecruitSheet(step, errorText = "") {
       <p class="eyebrow">Monitor</p>
       <h2>${escapeHtml(r.title || "ビジリスのモニター")}</h2>
       <p class="period">${periods.map(escapeHtml).join("<br>")}</p>
-      ${r.body ? `<p class="body">${escapeHtml(r.body)}</p>` : ""}
+      ${renderMonitorRecruitBody(r)}
       <div class="sheet-actions">
         ${r.open ? `<button id="recruitNext" class="primary-button" type="button">モニターに申し込む</button>` : ""}
         <button id="recruitBack" class="secondary-button" type="button">戻る</button>

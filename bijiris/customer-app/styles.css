@@ -2440,3 +2440,4 @@ legend > span:first-child {
 .monitor-recruit-sheet .sheet-actions button { min-height: 48px; }
 .monitor-recruit-sheet .danger-button { background: var(--danger); color: #fff; border: 0; border-radius: 10px; font: inherit; }
 .monitor-recruit-sheet .error { color: var(--danger); margin: 0; }
+.monitor-recruit-sheet .recruit-image { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); }
