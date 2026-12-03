@@ -367,6 +367,10 @@ const appState = {
   serverTicketStampAdjustment: 0,
   // 期間中のモニターの方か（サーバーの顧客の形の monitorActive。院長 2026-11-30）
   monitorActive: false,
+  // モニターを終えた方の回数券の特別料金（サーバーの monitor_discount が決める。院長 2026-12-03）。対象外は null
+  monitorDiscount: null,
+  // モニターの募集とこの方のお申し込みの状態（サーバーの monitor_apply。院長 2026-12-03）。募集が無ければ null
+  monitorRecruit: null,
   bijirisFavoritesByCustomer: loadLocal(BIJIRIS_FAVORITES_KEY, {}),
   bijirisReaderStateByCustomer: loadLocal(BIJIRIS_READER_STATE_KEY, {}),
   surveys: [],
@@ -521,6 +525,8 @@ function hydrateFromSnapshot() {
     appState.serverTicketStampAdjustment = snapshot.serverTicketStampAdjustment;
   }
   if (snapshot.monitorActive !== undefined) appState.monitorActive = snapshot.monitorActive === true;
+  if (snapshot.monitorDiscount !== undefined) appState.monitorDiscount = snapshot.monitorDiscount || null;
+  if (snapshot.monitorRecruit !== undefined) appState.monitorRecruit = snapshot.monitorRecruit || null;
 }
 
 function removeLocal(key) {
@@ -3676,6 +3682,8 @@ function 前の方の記録を端末から消す_() {
   appState.serverTicketCard = null;
   appState.serverTicketStampAdjustment = 0;
   appState.monitorActive = false;
+  appState.monitorDiscount = null;
+  appState.monitorRecruit = null;
   appState.drafts = {};
   appState.ticketCardOverride = null;
   removeLocal(LAST_SNAPSHOT_KEY);
@@ -3836,12 +3844,16 @@ async function loadHistory() {
     appState.serverTicketStampAdjustment = 受け取った.ticketStampAdjustment;
     // 受け取るのは履歴の読み込みからだけ（ほかの道の顧客の形は GAS が作り直していて、この項目が無い）
     appState.monitorActive = result.customerProfile?.monitorActive === true;
+    appState.monitorDiscount = result.customerProfile?.monitorDiscount || null;
+    appState.monitorRecruit = result.customerProfile?.monitorRecruit || null;
     saveSnapshot({
       history: appState.history,
       measurements: appState.measurements,
       serverTicketCard: appState.serverTicketCard,
       serverTicketStampAdjustment: appState.serverTicketStampAdjustment,
       monitorActive: appState.monitorActive,
+      monitorDiscount: appState.monitorDiscount,
+      monitorRecruit: appState.monitorRecruit,
     });
     appState.historyLoading = false;
     appState.historyLoadError = "";
@@ -4954,6 +4966,7 @@ function renderCompletionPanel(survey) {
           ? `<div class="meta">送信日時: ${formatDate(submittedAt)}</div>`
           : ""
       }
+      ${appState.lastSubmissionWasEdit ? "" : renderMonitorFinalNotice(survey, appState.lastSubmittedResponse)}
       <div class="action-row">
         <button id="completionHistoryButton" class="secondary-button" type="button">履歴を見る</button>
         <button id="completionHomeButton" class="primary-button" type="button">ホームへ戻る</button>
@@ -5488,7 +5501,10 @@ async function submitPreparedAnswer() {
     clearSurveyDraft(survey.id);
     appState.confirmPayload = null;
     appState.panelMode = "complete";
-    appState.lastSubmittedResponse = result.response || null;
+    // 総合アンケートのあとの特典の案内は、送った答えで出す（返ってきた形に答えが無いときは送ったものを使う）
+    appState.lastSubmittedResponse = result.response
+      ? { ...result.response, answers: result.response.answers || body.answers }
+      : null;
     appState.lastSubmissionWasEdit = method === "PUT";
     appState.editingResponseId = "";
     await loadHistory();
@@ -6295,13 +6311,258 @@ function renderHomeMonitorCard() {
   `;
 }
 
+// 「2026-12-15」→「12月15日」
+function formatMonthDay(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  return m ? `${Number(m[2])}月${Number(m[3])}日` : "";
+}
+
+// モニターを終えた方の回数券の特別料金（院長 2026-12-03）。中身はサーバーが決めた monitorDiscount。
+// SNS掲載OK（ご感想・写真の両方）の方は、総合アンケートか回数券の終わりから2週間以内で30%OFF、
+// それ以外は10%OFF。お店で回数券をお求めのときに、この画面を見せていただく。
+function renderHomeMonitorDiscountCard() {
+  const d = appState.monitorDiscount;
+  if (!d || !d.state) return "";
+  let badge = "10%OFF";
+  let lines = ["回数券を10%OFFでお求めいただけます。"];
+  if (d.state === "special") {
+    badge = "30%OFF";
+    lines = [
+      `<strong>${escapeHtml(formatMonthDay(d.until))}まで</strong>に回数券をお求めいただくと、30%OFFになります。`,
+      "過ぎたあとは10%OFFです。",
+    ];
+  } else if (d.state === "using") {
+    badge = "次回30%OFF";
+    lines = ["いまの回数券が終わってから2週間以内にお求めいただくと、次の回数券が30%OFFになります。", "過ぎたあとは10%OFFです。"];
+  } else if (d.snsOk) {
+    lines.push("回数券が終わってから2週間以内にお求めいただくと、30%OFFになります。");
+  }
+  return `
+    <article class="ticket-home-card">
+      <div class="ticket-home-head">
+        <div>
+          <strong>モニター特典</strong>
+          ${lines.map((line) => `<div class="meta">${line}</div>`).join("")}
+          <div class="meta">お求めの際は、受付でこの画面をお見せください。</div>
+        </div>
+        <span class="badge open">${escapeHtml(badge)}</span>
+      </div>
+    </article>
+  `;
+}
+
+// 総合アンケートを送った直後の案内。サーバーの判定を待たずに、いま送った答えから出す（同じ決まり）。
+function renderMonitorFinalNotice(survey, response) {
+  if (!survey || survey.id !== MONITOR_SURVEY_ID || !response) return "";
+  const answerMap = new Map((response.answers || []).map((answer) => [answer.questionId, answer]));
+  const timing = getAnswerValueFromQuestionIds(answerMap, [MONITOR_TIMING_QUESTION_ID]);
+  if (!String(timing || "").startsWith("総合")) return "";
+  const ok = (id) => {
+    const v = String(getAnswerValueFromQuestionIds(answerMap, [id]) || "");
+    return v.toUpperCase().includes("OK") && !v.includes("しないで");
+  };
+  const snsOk = ok("q_monitor_final_sns") && ok("q_monitor_final_photo_ok");
+  const base = response.submittedAt ? new Date(response.submittedAt) : new Date();
+  const until = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 14);
+  const untilText = `${until.getMonth() + 1}月${until.getDate()}日`;
+  const body = snsOk
+    ? `<p><strong>${escapeHtml(untilText)}まで</strong>に回数券をお求めいただくと、<strong>30%OFF</strong>の特別料金になります（過ぎたあとは10%OFF）。</p>
+       <p class="meta">これからも、回数券が終わってから2週間以内にお求めいただくと30%OFFになります。</p>`
+    : `<p>回数券を<strong>10%OFF</strong>の特別料金でお求めいただけます。</p>`;
+  return `
+    <div class="ticket-home-card" style="margin-top:16px;text-align:left">
+      <strong>モニター特典のご案内</strong>
+      ${body}
+      <p class="meta">ホームにも表示されます。お求めの際は、受付でお見せください。</p>
+    </div>
+  `;
+}
+
+// ===== モニターの募集（院長の依頼 2026-12-03） =====
+// 募集期間中はホームに「モニター募集中」のボタン → 説明 → 申し込む（戻るもできる）→ 確かめる → 受け付けました。
+// 申し込んだ方は、キャンセルの期限まで「モニターをキャンセル」に変わる（承認のあとでも）。
+// **押しただけではモニターにならない**（院が承認してから。割引の対象になるため）。
+// 送るのは隠したアンケート「モニターのお申し込み」への回答（新しい通信の口を作らないため。サーバーの monitor_apply）。
+const MONITOR_APPLY_SURVEY_ID = "survey_monitor_apply";
+const MONITOR_APPLY_QUESTION_ID = "q_monitor_apply_confirm";
+const MONITOR_APPLY_MESSAGE_ID = "q_monitor_apply_message";
+const MONITOR_APPLY_VALUE = "モニターに申し込みます";
+const MONITOR_CANCEL_VALUE = "モニターをキャンセルします";
+
+function formatShortDay(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  return m ? `${Number(m[2])}/${Number(m[3])}` : "";
+}
+
+function todayIsoLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getMonitorRecruitView() {
+  const r = appState.monitorRecruit;
+  if (!r || !hasCustomerSession() || appState.historyLoading || appState.historyLoadError || appState.monitorActive) {
+    return null;
+  }
+  const cancelNote = r.canCancel && r.cancelUntil ? `キャンセルは${formatMonthDay(r.cancelUntil)}まで、ここからできます。` : "";
+  if (r.status === "applied") {
+    return { kind: "applied", title: "モニター　お申し込み済み（院で確認中）", sub: cancelNote, action: r.canCancel ? "cancel" : "" };
+  }
+  if (r.status === "approved" && (!r.monitorStartOn || todayIsoLocal() < r.monitorStartOn)) {
+    const start = r.monitorStartOn ? `${formatMonthDay(r.monitorStartOn)}から、アプリがモニターの画面になります。` : "";
+    return { kind: "applied", title: "モニター　お申し込み済み（承認されました）", sub: start + cancelNote, action: r.canCancel ? "cancel" : "" };
+  }
+  if (r.open && (r.status === "" || r.status === "canceled")) {
+    return {
+      kind: "open",
+      title: "モニター募集中",
+      sub: `募集期間 ${formatShortDay(r.startOn)}〜${formatShortDay(r.endOn)}　タップで内容をご覧いただけます`,
+      action: "detail",
+    };
+  }
+  return null;
+}
+
+function renderMonitorRecruit() {
+  const el = document.querySelector("#homeMonitorRecruit");
+  if (!el) return;
+  const view = getMonitorRecruitView();
+  if (!view) {
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `
+    <button id="monitorRecruitButton" class="monitor-recruit-button ${view.kind === "applied" ? "applied" : ""}" type="button" ${view.action ? "" : "disabled"}>
+      <strong>${escapeHtml(view.title)}</strong>
+      ${view.sub ? `<span>${escapeHtml(view.sub)}</span>` : ""}
+      ${view.action === "cancel" ? `<span><u>モニターをキャンセルする</u></span>` : ""}
+    </button>
+  `;
+  const button = document.querySelector("#monitorRecruitButton");
+  if (button && view.action) button.addEventListener("click", () => openMonitorRecruitSheet(view.action));
+}
+
+function closeMonitorRecruitSheet() {
+  document.querySelector("#monitorRecruitSheet")?.remove();
+  document.body.style.overflow = "";
+}
+
+function openMonitorRecruitSheet(step, errorText = "") {
+  const r = appState.monitorRecruit;
+  if (!r) return;
+  let sheet = document.querySelector("#monitorRecruitSheet");
+  if (!sheet) {
+    sheet = document.createElement("div");
+    sheet.id = "monitorRecruitSheet";
+    sheet.className = "monitor-recruit-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    document.body.appendChild(sheet);
+    document.body.style.overflow = "hidden";
+  }
+  const periods = [
+    r.startOn && r.endOn ? `募集期間：${formatMonthDay(r.startOn)}〜${formatMonthDay(r.endOn)}` : "",
+    r.monitorStartOn && r.monitorEndOn ? `モニター期間：${formatMonthDay(r.monitorStartOn)}〜${formatMonthDay(r.monitorEndOn)}` : "",
+    r.cancelUntil ? `キャンセルの期限：${formatMonthDay(r.cancelUntil)}` : "",
+  ].filter(Boolean);
+  const error = errorText ? `<p class="error">${escapeHtml(errorText)}</p>` : "";
+  let html = "";
+  if (step === "detail") {
+    html = `
+      <p class="eyebrow">Monitor</p>
+      <h2>${escapeHtml(r.title || "ビジリスのモニター")}</h2>
+      <p class="period">${periods.map(escapeHtml).join("<br>")}</p>
+      ${r.body ? `<p class="body">${escapeHtml(r.body)}</p>` : ""}
+      <div class="sheet-actions">
+        ${r.open ? `<button id="recruitNext" class="primary-button" type="button">モニターに申し込む</button>` : ""}
+        <button id="recruitBack" class="secondary-button" type="button">戻る</button>
+      </div>`;
+  } else if (step === "confirm") {
+    html = `
+      <h2>お申し込みの確認</h2>
+      <p class="body">「${escapeHtml(r.title || "ビジリスのモニター")}」に申し込みます。よろしいですか？</p>
+      <label for="recruitMessage" class="period">ご質問・ご連絡など（あれば）</label>
+      <textarea id="recruitMessage"></textarea>
+      ${error}
+      <div class="sheet-actions">
+        <button id="recruitSend" class="primary-button" type="button">申し込む</button>
+        <button id="recruitBack" class="secondary-button" type="button">戻る</button>
+      </div>`;
+  } else if (step === "done") {
+    html = `
+      <h2>お申し込みを受け付けました</h2>
+      <p class="body">院で確認したあと、モニター期間になりましたらアプリがモニター専用画面に切り替わります。切り替わったかは、ホームの「更新」でご確認ください。</p>
+      <div class="sheet-actions"><button id="recruitClose" class="primary-button" type="button">ホームへ戻る</button></div>`;
+  } else if (step === "cancel") {
+    html = `
+      <h2>モニターのキャンセル</h2>
+      <p class="body">「${escapeHtml(r.title || "ビジリスのモニター")}」のお申し込みをキャンセルしますか？${
+        r.status === "approved" ? "\n承認済みのお申し込みもキャンセルされ、モニターの画面にはなりません。" : ""
+      }</p>
+      ${r.cancelUntil ? `<p class="period">キャンセルの期限：${escapeHtml(formatMonthDay(r.cancelUntil))}</p>` : ""}
+      ${error}
+      <div class="sheet-actions">
+        <button id="recruitCancelSend" class="danger-button" type="button">キャンセルする</button>
+        <button id="recruitBack" class="secondary-button" type="button">戻る</button>
+      </div>`;
+  } else if (step === "canceled") {
+    html = `
+      <h2>キャンセルを受け付けました</h2>
+      <p class="body">モニターのお申し込みをキャンセルしました。${r.open ? "募集期間中は、もう一度お申し込みいただけます。" : ""}</p>
+      <div class="sheet-actions"><button id="recruitClose" class="primary-button" type="button">ホームへ戻る</button></div>`;
+  }
+  sheet.innerHTML = `<div class="sheet-inner">${html}</div>`;
+  sheet.scrollTop = 0;
+  sheet.querySelector("#recruitBack")?.addEventListener("click", () =>
+    step === "confirm" ? openMonitorRecruitSheet("detail") : closeMonitorRecruitSheet(),
+  );
+  sheet.querySelector("#recruitNext")?.addEventListener("click", () => openMonitorRecruitSheet("confirm"));
+  sheet.querySelector("#recruitClose")?.addEventListener("click", closeMonitorRecruitSheet);
+  sheet.querySelector("#recruitSend")?.addEventListener("click", (event) =>
+    void sendMonitorRecruit(event.currentTarget, MONITOR_APPLY_VALUE, sheet.querySelector("#recruitMessage")?.value || ""),
+  );
+  sheet.querySelector("#recruitCancelSend")?.addEventListener("click", (event) =>
+    void sendMonitorRecruit(event.currentTarget, MONITOR_CANCEL_VALUE, ""),
+  );
+}
+
+async function sendMonitorRecruit(button, value, message) {
+  const applying = value === MONITOR_APPLY_VALUE;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "送っています…";
+  }
+  try {
+    await api.request("/api/public/responses", {
+      method: "POST",
+      body: {
+        surveyId: MONITOR_APPLY_SURVEY_ID,
+        customer: appState.customer,
+        answers: [
+          { questionId: MONITOR_APPLY_QUESTION_ID, value },
+          { questionId: MONITOR_APPLY_MESSAGE_ID, value: String(message || "").trim() },
+        ],
+      },
+    });
+    openMonitorRecruitSheet(applying ? "done" : "canceled");
+    // ホームのボタンを新しい状態に（申し込み済み・キャンセル）
+    await loadHistory();
+  } catch (error) {
+    openMonitorRecruitSheet(
+      applying ? "confirm" : "cancel",
+      error?.message || "送れませんでした。電波のよいところで、もう一度お試しください。",
+    );
+  }
+}
+
 function renderHomeCampaignStatus() {
+  renderMonitorRecruit();
   if (!homeCampaignStatus) return;
   if (!hasCustomerSession() || appState.historyLoading || appState.historyLoadError) {
     homeCampaignStatus.innerHTML = "";
     return;
   }
-  const monitorHtml = renderHomeMonitorCard();
+  const monitorHtml = renderHomeMonitorDiscountCard() + renderHomeMonitorCard();
   if (isMonitorHome()) {
     homeCampaignStatus.innerHTML = monitorHtml;
     return;

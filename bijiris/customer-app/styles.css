@@ -2400,3 +2400,43 @@ legend > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+
+/* ===== モニターの募集（院長の依頼 2026-12-03） =====
+   ホームのボタンと、タップで開く説明の画面（下から全面に出す）。説明は長くなるので画面の中で縦に送る。 */
+#homeMonitorRecruit:empty { display: none; }
+.monitor-recruit-button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border: 1.5px solid var(--sage);
+  border-radius: 12px;
+  background: #f3f6ef;
+  color: var(--text-dark);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.monitor-recruit-button strong { font-size: var(--fs-md); color: var(--sage-dark); }
+.monitor-recruit-button span { font-size: var(--fs-sm); color: var(--text-mid); }
+.monitor-recruit-button.applied { border-color: var(--blush); background: #fbf3ee; }
+.monitor-recruit-button.applied strong { color: var(--text-mid); }
+.monitor-recruit-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  background: var(--warm-white);
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) max(18px, env(safe-area-inset-right, 0px))
+    calc(env(safe-area-inset-bottom, 0px) + 28px) max(18px, env(safe-area-inset-left, 0px));
+}
+.monitor-recruit-sheet .sheet-inner { max-width: 560px; margin: 0 auto; display: grid; gap: 16px; }
+.monitor-recruit-sheet h2 { margin: 0; font-size: var(--fs-xl); color: var(--sage-dark); }
+.monitor-recruit-sheet .period { margin: 0; font-size: var(--fs-sm); color: var(--text-mid); line-height: 1.8; }
+.monitor-recruit-sheet .body { margin: 0; white-space: pre-wrap; line-height: 1.9; font-size: var(--fs-base); }
+.monitor-recruit-sheet .sheet-actions { display: grid; gap: 10px; margin-top: 8px; }
+.monitor-recruit-sheet .sheet-actions button { min-height: 48px; }
+.monitor-recruit-sheet .danger-button { background: var(--danger); color: #fff; border: 0; border-radius: 10px; font: inherit; }
+.monitor-recruit-sheet .error { color: var(--danger); margin: 0; }
