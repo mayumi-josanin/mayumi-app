@@ -6250,12 +6250,21 @@ function computeMonitorCard() {
     .filter((response) => response.surveyId === MONITOR_SURVEY_ID)
     .map((response) => {
       const answerMap = new Map((response.answers || []).map((answer) => [answer.questionId, answer]));
-      return { timing: getAnswerValueFromQuestionIds(answerMap, [MONITOR_TIMING_QUESTION_ID]), at: response.submittedAt };
+      return {
+        timing: getAnswerValueFromQuestionIds(answerMap, [MONITOR_TIMING_QUESTION_ID]),
+        round: getAnswerValueFromQuestionIds(answerMap, ["q_monitor_session_round"]),
+        startFeeling: getAnswerValueFromQuestionIds(answerMap, ["q_monitor_start_feeling"]),
+        at: response.submittedAt,
+      };
     })
     .sort((a, b) => new Date(a.at) - new Date(b.at));
   let started = false;
   let visits = [];
   let finished = false;
+  // 1回目は「開始時」にまとめた（院長 2026-12-04）。体感の入った開始時は1回目のスタンプ。
+  // 前の形で「施術後・1回目」も送っている方は、そちらで数えて二重にしない（サーバーの stamp_cards と同じ）
+  let startVisit = null;
+  let hasFirstSession = false;
   events.forEach((event) => {
     if (event.timing.startsWith("開始時")) {
       // 新しいカードにするのは、前のモニターの「総合」まで終わっているときだけ（院長 2026-12-02）。
@@ -6263,16 +6272,23 @@ function computeMonitorCard() {
       if (finished) {
         visits = [];
         finished = false;
+        startVisit = null;
+        hasFirstSession = false;
       }
       started = true;
+      if (event.startFeeling && startVisit === null) startVisit = event.at;
     } else if (event.timing.startsWith("施術後")) {
       started = true;
       visits.push(event.at);
+      if (event.round === "1回目") hasFirstSession = true;
     } else if (event.timing.startsWith("総合")) {
       finished = true;
     }
   });
   if (!started) return null;
+  if (startVisit !== null && !hasFirstSession) {
+    visits = [...visits, startVisit].sort((a, b) => new Date(a) - new Date(b));
+  }
   return { total: Math.max(total, visits.length), visits, finished };
 }
 
@@ -6292,7 +6308,7 @@ function renderHomeMonitorCard() {
       <div class="ticket-home-head">
         <div>
           <strong>モニター</strong>
-          <div class="meta">ビジリスのあとにモニターアンケート（施術後）へ答えると、スタンプが1つ押されます</div>
+          <div class="meta">ビジリスのあとにモニターアンケートへ答えると、スタンプが1つ押されます（1回目は「開始時」、2回目からは「施術後」）</div>
         </div>
         <span class="badge open">${escapeHtml(card.finished ? "完了" : `${card.visits.length}回目`)}</span>
       </div>
