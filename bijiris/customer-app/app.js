@@ -2053,12 +2053,21 @@ function getExpectedAnswerFromHistory(question, surveyId) {
     return `${done + 1}回目`;
   }
   if (id === MONITOR_ROUND_QUESTION_ID) {
-    const done = getVisibleHistoryResponses().filter((response) => {
-      if (response.surveyId !== MONITOR_SURVEY_ID || response.id === appState.editingResponseId) return false;
-      const answerMap = new Map((response.answers || []).map((answer) => [answer.questionId, answer]));
-      return getAnswerValueFromQuestionIds(answerMap, [MONITOR_TIMING_QUESTION_ID]).startsWith("施術後");
-    }).length;
-    return `${done + 1}回目`;
+    // 今のモニターのスタンプの数＋1（院長 2026-12-04）。スタンプカードと同じ数え方なので、
+    // 1回目を「開始時」で答えた方は2回目から、前のモニターの回答は数えない
+    if (appState.editingResponseId) return "";
+    const card = computeMonitorCard();
+    return `${(card && !card.finished ? card.visits.length : 0) + 1}回目`;
+  }
+  if (id === "q_monitor_final_concern1" || id === "q_monitor_final_concern2") {
+    // 総合の「開始時に選んだお悩み①②」は、開始時の答えをはじめから選んでおく（院長 2026-12-04）
+    const start = getVisibleHistoryResponses()
+      .filter((response) => response.surveyId === MONITOR_SURVEY_ID)
+      .map((response) => ({ response, map: new Map((response.answers || []).map((answer) => [answer.questionId, answer])) }))
+      .filter(({ map }) => getAnswerValueFromQuestionIds(map, [MONITOR_TIMING_QUESTION_ID]).startsWith("開始時"))
+      .sort((a, b) => new Date(b.response.submittedAt) - new Date(a.response.submittedAt))[0];
+    if (!start) return "";
+    return getAnswerValueFromQuestionIds(start.map, [id.replace("final", "start")]);
   }
   if (![MEASURE_TICKET_PLAN_QUESTION_ID, "q_measure_m_ticket_sheet", MEASURE_TREATMENT_COUNT_QUESTION_ID].includes(id)) return "";
   const timing = getDraftText(surveyId, "q_measure_timing");
@@ -2156,7 +2165,13 @@ function prefillExpectedAnswer(question, surveyId, draft, options) {
 
 function renderExpectedAnswerNote(question, expected, chosen) {
   if (!expected) return "";
-  const what = question.id === MEASURE_TICKET_PLAN_QUESTION_ID ? "回数券の種類" : question.id === "q_measure_m_ticket_sheet" ? "何枚目" : "回数";
+  const what = question.id === MEASURE_TICKET_PLAN_QUESTION_ID
+    ? "回数券の種類"
+    : question.id === "q_measure_m_ticket_sheet"
+      ? "何枚目"
+      : /^q_monitor_final_concern/.test(question.id)
+        ? "開始時に選んだお悩み"
+        : "回数";
   if (normalizeText(chosen) && normalizeText(chosen) !== expected) {
     return `<div class="question-caption expected-answer-warn">前回までの記録では、${escapeHtml(what)}は「${escapeHtml(expected)}」です。お間違いないかご確認ください（違っていれば、そのまま送っていただいてかまいません）。</div>`;
   }
@@ -6241,7 +6256,12 @@ function computeCampaignCards() {
 function getMonitorStampTotal() {
   const survey = appState.surveys.find((item) => item.id === MONITOR_SURVEY_ID);
   const roundQuestion = survey?.questions?.find((question) => question.id === MONITOR_ROUND_QUESTION_ID);
-  return (roundQuestion?.options || []).filter((option) => /^\d+回目/.test(String(option))).length;
+  // 選択肢のいちばん大きい「N回目」の N（施術後は2回目からなので、数を数えると1つ少なくなる。院長 2026-12-04）
+  const numbers = (roundQuestion?.options || [])
+    .map((option) => /^(\d+)回目/.exec(String(option)))
+    .filter(Boolean)
+    .map((m) => Number(m[1]));
+  return numbers.length ? Math.max(...numbers) : 0;
 }
 
 function computeMonitorCard() {
