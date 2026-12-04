@@ -371,6 +371,8 @@ const appState = {
   monitorDiscount: null,
   // モニターの募集とこの方のお申し込みの状態（サーバーの monitor_apply。院長 2026-12-03）。募集が無ければ null
   monitorRecruit: null,
+  // キャンペーンのボタン（サーバーの campaign_buttons。院長 2026-12-04）。出す期間中のものだけ届く
+  campaignButtons: [],
   bijirisFavoritesByCustomer: loadLocal(BIJIRIS_FAVORITES_KEY, {}),
   bijirisReaderStateByCustomer: loadLocal(BIJIRIS_READER_STATE_KEY, {}),
   surveys: [],
@@ -527,6 +529,7 @@ function hydrateFromSnapshot() {
   if (snapshot.monitorActive !== undefined) appState.monitorActive = snapshot.monitorActive === true;
   if (snapshot.monitorDiscount !== undefined) appState.monitorDiscount = snapshot.monitorDiscount || null;
   if (snapshot.monitorRecruit !== undefined) appState.monitorRecruit = snapshot.monitorRecruit || null;
+  if (Array.isArray(snapshot.campaignButtons)) appState.campaignButtons = snapshot.campaignButtons;
 }
 
 function removeLocal(key) {
@@ -3699,6 +3702,7 @@ function 前の方の記録を端末から消す_() {
   appState.monitorActive = false;
   appState.monitorDiscount = null;
   appState.monitorRecruit = null;
+  appState.campaignButtons = [];
   appState.drafts = {};
   appState.ticketCardOverride = null;
   removeLocal(LAST_SNAPSHOT_KEY);
@@ -3861,6 +3865,7 @@ async function loadHistory() {
     appState.monitorActive = result.customerProfile?.monitorActive === true;
     appState.monitorDiscount = result.customerProfile?.monitorDiscount || null;
     appState.monitorRecruit = result.customerProfile?.monitorRecruit || null;
+    appState.campaignButtons = Array.isArray(result.customerProfile?.campaignButtons) ? result.customerProfile.campaignButtons : [];
     saveSnapshot({
       history: appState.history,
       measurements: appState.measurements,
@@ -3869,6 +3874,7 @@ async function loadHistory() {
       monitorActive: appState.monitorActive,
       monitorDiscount: appState.monitorDiscount,
       monitorRecruit: appState.monitorRecruit,
+      campaignButtons: appState.campaignButtons,
     });
     appState.historyLoading = false;
     appState.historyLoadError = "";
@@ -6451,8 +6457,9 @@ function getMonitorRecruitView() {
   if (r.open && (r.status === "" || r.status === "canceled")) {
     return {
       kind: "open",
-      title: "モニター募集中",
-      sub: `募集期間 ${formatShortDay(r.startOn)}〜${formatShortDay(r.endOn)}　タップで内容をご覧いただけます`,
+      // ボタンの文字は院が特典管理で変えられる（院長 2026-12-04）。空なら今までの文字
+      title: r.buttonLabel || "モニター募集中",
+      sub: r.buttonSub || `募集期間 ${formatShortDay(r.startOn)}〜${formatShortDay(r.endOn)}　タップで内容をご覧いただけます`,
       action: "detail",
     };
   }
@@ -6623,8 +6630,186 @@ async function sendMonitorRecruit(button, value, message) {
   }
 }
 
+// ═════ キャンペーンのボタン（院長の依頼 2026-12-04。サーバーの campaign_buttons） ═════
+// 院が特典管理で文字・色・期間・説明・画像・リンクを決める。出す期間中のものがサーバーから届く。
+// 「アプリで申し込みを受け付ける」にしたものは apply があり、モニターと同じく
+// 申し込む → 院で承認 → キャンセルの期限まではアプリでキャンセルできる（院長 2026-12-05。サーバーの campaign_apply）。
+// 送るのは隠したアンケート「キャンペーンのお申し込み」への回答（新しい通信の口を作らないため）。
+const CAMPAIGN_APPLY_SURVEY_ID = "survey_campaign_apply";
+const CAMPAIGN_APPLY_ID_QUESTION = "q_campaign_apply_id";
+const CAMPAIGN_APPLY_TITLE_QUESTION = "q_campaign_apply_title";
+const CAMPAIGN_APPLY_QUESTION_ID = "q_campaign_apply_confirm";
+const CAMPAIGN_APPLY_MESSAGE_ID = "q_campaign_apply_message";
+const CAMPAIGN_APPLY_VALUE = "キャンペーンに申し込みます";
+const CAMPAIGN_CANCEL_VALUE = "キャンペーンをキャンセルします";
+
+function getCampaignButtonView(c) {
+  const a = c.apply || null;
+  const period = c.showPeriod !== false && c.startOn && c.endOn ? `${formatShortDay(c.startOn)}〜${formatShortDay(c.endOn)}` : "";
+  const cancelNote = a && a.canCancel && a.cancelUntil ? `キャンセルは${formatMonthDay(a.cancelUntil)}まで、ここからできます。` : "";
+  if (a && a.status === "applied") {
+    return { applied: true, title: `${c.label}　お申し込み済み（院で確認中）`, sub: cancelNote };
+  }
+  if (a && a.status === "approved") {
+    return { applied: true, title: `${c.label}　お申し込み済み（承認されました）`, sub: cancelNote };
+  }
+  return { applied: false, title: c.label || "", sub: [c.sub, period].filter(Boolean).join("　"), more: "タップで内容をご覧いただけます" };
+}
+
+function renderCampaignButtons() {
+  const el = document.querySelector("#homeCampaignButtons");
+  if (!el) return;
+  const list = Array.isArray(appState.campaignButtons) ? appState.campaignButtons : [];
+  if (!list.length || !hasCustomerSession() || appState.historyLoading || appState.historyLoadError) {
+    el.innerHTML = "";
+    return;
+  }
+  const colors = new Set(["sage", "blush", "gold"]);
+  el.innerHTML = list
+    .map((c, index) => {
+      const view = getCampaignButtonView(c);
+      return `
+        <button class="monitor-recruit-button campaign-button color-${colors.has(c.color) ? c.color : "sage"} ${view.applied ? "applied" : ""}" type="button" data-campaign-index="${index}">
+          <strong>${escapeHtml(view.title)}</strong>
+          ${view.sub ? `<span>${escapeHtml(view.sub)}</span>` : ""}
+          ${view.more ? `<span class="campaign-more">${escapeHtml(view.more)}</span>` : ""}
+        </button>`;
+    })
+    .join("");
+  el.querySelectorAll("[data-campaign-index]").forEach((button) =>
+    button.addEventListener("click", () => openCampaignSheet(list[Number(button.dataset.campaignIndex)], "detail")),
+  );
+}
+
+function openCampaignSheet(c, step = "detail", errorText = "") {
+  if (!c) return;
+  let sheet = document.querySelector("#monitorRecruitSheet");
+  if (!sheet) {
+    sheet = document.createElement("div");
+    sheet.id = "monitorRecruitSheet";
+    sheet.className = "monitor-recruit-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    document.body.appendChild(sheet);
+    document.body.style.overflow = "hidden";
+  }
+  const a = c.apply || null;
+  const name = c.title || c.label || "";
+  const error = errorText ? `<p class="error">${escapeHtml(errorText)}</p>` : "";
+  let html = "";
+  if (step === "detail") {
+    const periods = [
+      c.startOn && c.endOn ? `${a ? "お申し込みの期間" : "期間"}：${formatMonthDay(c.startOn)}〜${formatMonthDay(c.endOn)}` : "",
+      a && a.cancelUntil ? `キャンセルの期限：${formatMonthDay(a.cancelUntil)}` : "",
+    ].filter(Boolean);
+    const statusText = !a
+      ? ""
+      : a.status === "applied"
+        ? "お申し込み済みです（院で確認しています）。"
+        : a.status === "approved"
+          ? "お申し込み済みです（承認されました）。"
+          : a.status === "declined"
+            ? "今回のお申し込みは受付を終えています。くわしくは院へご連絡ください。"
+            : "";
+    const canApply = a && a.open && (a.status === "" || a.status === "canceled");
+    const canCancel = a && a.canCancel && (a.status === "applied" || a.status === "approved");
+    const link = /^https:\/\//.test(String(c.linkUrl || ""))
+      ? `<a class="${canApply ? "secondary-button" : "primary-button"} campaign-link" href="${escapeHtml(c.linkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.linkLabel || "くわしく見る")}</a>`
+      : "";
+    html = `
+      <p class="eyebrow">Campaign</p>
+      <h2>${escapeHtml(name)}</h2>
+      ${periods.length ? `<p class="period">${periods.map(escapeHtml).join("<br>")}</p>` : ""}
+      ${statusText ? `<p class="campaign-status">${escapeHtml(statusText)}</p>` : ""}
+      ${renderMonitorRecruitBody(c)}
+      <div class="sheet-actions">
+        ${canApply ? `<button id="campaignNext" class="primary-button" type="button">申し込む</button>` : ""}
+        ${link}
+        ${canCancel ? `<button id="campaignCancel" class="secondary-button" type="button">お申し込みをキャンセルする</button>` : ""}
+        <button id="campaignBack" class="secondary-button" type="button">戻る</button>
+      </div>`;
+  } else if (step === "confirm") {
+    html = `
+      <h2>お申し込みの確認</h2>
+      <p class="body">「${escapeHtml(name)}」に申し込みます。よろしいですか？</p>
+      <label for="campaignMessage" class="period">ご質問・ご連絡など（あれば）</label>
+      <textarea id="campaignMessage"></textarea>
+      ${error}
+      <div class="sheet-actions">
+        <button id="campaignSend" class="primary-button" type="button">申し込む</button>
+        <button id="campaignBackDetail" class="secondary-button" type="button">戻る</button>
+      </div>`;
+  } else if (step === "done") {
+    html = `
+      <h2>お申し込みを受け付けました</h2>
+      <p class="body">院で確認いたします。確認の結果は、ホームのボタンに出ます（ホームの「更新」でご確認ください）。</p>
+      <div class="sheet-actions"><button id="campaignClose" class="primary-button" type="button">ホームへ戻る</button></div>`;
+  } else if (step === "cancel") {
+    html = `
+      <h2>お申し込みのキャンセル</h2>
+      <p class="body">「${escapeHtml(name)}」のお申し込みをキャンセルしますか？${a && a.status === "approved" ? "\n承認済みのお申し込みもキャンセルされます。" : ""}</p>
+      ${a && a.cancelUntil ? `<p class="period">キャンセルの期限：${escapeHtml(formatMonthDay(a.cancelUntil))}</p>` : ""}
+      ${error}
+      <div class="sheet-actions">
+        <button id="campaignCancelSend" class="danger-button" type="button">キャンセルする</button>
+        <button id="campaignBackDetail" class="secondary-button" type="button">戻る</button>
+      </div>`;
+  } else if (step === "canceled") {
+    html = `
+      <h2>キャンセルを受け付けました</h2>
+      <p class="body">「${escapeHtml(name)}」のお申し込みをキャンセルしました。${a && a.open ? "お申し込みの期間中は、もう一度お申し込みいただけます。" : ""}</p>
+      <div class="sheet-actions"><button id="campaignClose" class="primary-button" type="button">ホームへ戻る</button></div>`;
+  }
+  sheet.innerHTML = `<div class="sheet-inner">${html}</div>`;
+  sheet.scrollTop = 0;
+  sheet.querySelector("#campaignBack")?.addEventListener("click", closeMonitorRecruitSheet);
+  sheet.querySelector("#campaignClose")?.addEventListener("click", closeMonitorRecruitSheet);
+  sheet.querySelector("#campaignBackDetail")?.addEventListener("click", () => openCampaignSheet(c, "detail"));
+  sheet.querySelector("#campaignNext")?.addEventListener("click", () => openCampaignSheet(c, "confirm"));
+  sheet.querySelector("#campaignCancel")?.addEventListener("click", () => openCampaignSheet(c, "cancel"));
+  sheet.querySelector("#campaignSend")?.addEventListener("click", (event) =>
+    void sendCampaignApply(c, event.currentTarget, CAMPAIGN_APPLY_VALUE, sheet.querySelector("#campaignMessage")?.value || ""),
+  );
+  sheet.querySelector("#campaignCancelSend")?.addEventListener("click", (event) =>
+    void sendCampaignApply(c, event.currentTarget, CAMPAIGN_CANCEL_VALUE, ""),
+  );
+}
+
+async function sendCampaignApply(c, button, value, message) {
+  const applying = value === CAMPAIGN_APPLY_VALUE;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "送っています…";
+  }
+  try {
+    await api.request("/api/public/responses", {
+      method: "POST",
+      body: {
+        surveyId: CAMPAIGN_APPLY_SURVEY_ID,
+        customer: appState.customer,
+        answers: [
+          { questionId: CAMPAIGN_APPLY_TITLE_QUESTION, value: c.title || c.label || "" },
+          { questionId: CAMPAIGN_APPLY_QUESTION_ID, value },
+          { questionId: CAMPAIGN_APPLY_MESSAGE_ID, value: String(message || "").trim() },
+          { questionId: CAMPAIGN_APPLY_ID_QUESTION, value: c.id },
+        ],
+      },
+    });
+    openCampaignSheet(c, applying ? "done" : "canceled");
+    // ホームのボタンを新しい状態に（申し込み済み・キャンセル）
+    await loadHistory();
+  } catch (error) {
+    openCampaignSheet(
+      c,
+      applying ? "confirm" : "cancel",
+      error?.message || "送れませんでした。電波のよいところで、もう一度お試しください。",
+    );
+  }
+}
+
 function renderHomeCampaignStatus() {
   renderMonitorRecruit();
+  renderCampaignButtons();
   if (!homeCampaignStatus) return;
   if (!hasCustomerSession() || appState.historyLoading || appState.historyLoadError) {
     homeCampaignStatus.innerHTML = "";

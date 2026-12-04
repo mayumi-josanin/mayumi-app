@@ -2441,3 +2441,17 @@ legend > span:first-child {
 .monitor-recruit-sheet .danger-button { background: var(--danger); color: #fff; border: 0; border-radius: 10px; font: inherit; }
 .monitor-recruit-sheet .error { color: var(--danger); margin: 0; }
 .monitor-recruit-sheet .recruit-image { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); }
+
+
+/* ===== キャンペーンのボタン（院長の依頼 2026-12-04） =====
+   モニター募集のボタンと同じ形。色は院が特典管理で選ぶ（みどり・ピンク・きいろ）。 */
+#homeCampaignButtons:empty { display: none; }
+.campaign-button.color-blush { border-color: var(--blush); background: #fbf3ee; }
+.campaign-button.color-blush strong { color: #a0605a; }
+.campaign-button.color-gold { border-color: #d8b25a; background: #fbf6e6; }
+.campaign-button.color-gold strong { color: #8a6a1f; }
+.campaign-button .campaign-more { font-size: var(--fs-xs, 12px); }
+.campaign-button.applied { border-color: var(--blush); background: #fbf3ee; }
+.campaign-button.applied strong { color: var(--text-mid); }
+.monitor-recruit-sheet .campaign-status { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fbf3ee; font-size: var(--fs-sm); }
+.monitor-recruit-sheet .campaign-link { display: flex; align-items: center; justify-content: center; min-height: 48px; text-decoration: none; }
