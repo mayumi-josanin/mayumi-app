@@ -70,7 +70,7 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn primary ls-entry-btn';
-      btn.textContent = isDone(key) ? '✓ 回答済み（おうちケアシートを見る）' : '📝 アンケートに回答する';
+      btn.textContent = isDone(key) ? '✓ 回答済み（お礼ページを開く）' : '📝 アンケートに回答する';
       btn.addEventListener('click', function () { openLectureSurvey(key); });
       wrap.appendChild(btn);
       var parent = textNode.parentNode;
@@ -194,8 +194,13 @@
 
   function renderForm() {
     var s = state.survey;
+    // 見出し（type: section）は番号を振らずに挟む。Q1, Q2 … は答える設問だけで数える（2026-12-07）
+    var no = 0;
     var inner = '<p class="ls-intro">' + esc(s.intro || '').replace(/\n/g, '<br>') + '</p>' +
-      s.questions.map(questionHtml).join('') +
+      s.questions.map(function (q) {
+        if (q.type === 'section') return '<h3 class="ls-section">' + esc(q.label) + '</h3>';
+        return questionHtml(q, no++);
+      }).join('') +
       '<button type="button" class="btn primary ls-wide ls-submit" data-ls-submit>送信する</button>' +
       '<p class="ls-note">お名前・会員番号は送られません。</p>';
     show(shell(s.title, inner));
@@ -229,6 +234,7 @@
     var el = overlay();
     var answers = {};
     state.survey.questions.forEach(function (q) {
+      if (q.type === 'section') return;
       if (q.type === 'rating' || q.type === 'choice') {
         var picked = el.querySelector('input[data-q="' + q.id + '"]:checked');
         if (picked) answers[q.id] = picked.value;
@@ -283,7 +289,7 @@
       markDone(state.key);
       renderCompletion(false);
       // メニューの画面のボタンを「回答済み」に変える
-      document.querySelectorAll('.ls-entry-btn').forEach(function (b) { b.textContent = '✓ 回答済み（おうちケアシートを見る）'; });
+      document.querySelectorAll('.ls-entry-btn').forEach(function (b) { b.textContent = '✓ 回答済み（お礼ページを開く）'; });
     } catch (e) {
       console.error('lecture survey submit error:', e);
       state.sending = false;
@@ -300,14 +306,18 @@
     var c = s.completion || {};
     var inner = '' +
       '<div class="ls-done-mark">🌿</div>' +
-      '<p class="ls-done-text">' + (again ? 'ご回答ありがとうございました。<br>' : '') + esc(c.message || 'ご回答ありがとうございました。').replace(/\n/g, '<br>') + '</p>' +
+      '<p class="ls-done-text">' + esc(c.message || 'ご回答ありがとうございました。').replace(/\n/g, '<br>') + '</p>' +
+      ((c.images || []).length ? '<p class="ls-image-hint">画像を押すと大きく表示されます</p>' : '') +
       (c.images || []).map(function (src, i) {
-        return '<img class="ls-image" src="' + esc(src) + '" alt="おうちケアシート ' + (i + 1) + '" loading="lazy">';
+        // 押すと大きく開く（横長の画像はスマホだと字が小さいため。2026-12-06）
+        return '<a class="ls-image-link" href="' + esc(src) + '" target="_blank" rel="noopener">' +
+          '<img class="ls-image" src="' + esc(src) + '" alt="おうちケアシート ' + (i + 1) + '" loading="lazy"></a>';
       }).join('') +
-      (c.links || []).map(function (l) {
-        return '<a class="btn secondary ls-wide ls-link" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label) + '</a>';
+      // 1つ目のボタン（お礼ページを開く）をいちばん目立たせる。閉じるは控えめに（2026-12-07）
+      (c.links || []).map(function (l, i) {
+        return '<a class="btn ' + (i === 0 ? 'primary' : 'secondary') + ' ls-wide ls-link" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label) + '</a>';
       }).join('') +
-      '<button type="button" class="btn primary ls-wide" data-ls-close3>閉じる</button>';
+      '<button type="button" class="btn ' + ((c.links || []).length ? 'secondary' : 'primary') + ' ls-wide" data-ls-close3>閉じる</button>';
     show(shell(s.title, inner));
     var b = overlay().querySelector('[data-ls-close3]');
     if (b) b.addEventListener('click', closeSurvey);

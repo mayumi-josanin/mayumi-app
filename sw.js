@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mayumi-app-v102';
+const CACHE_NAME = 'mayumi-app-v103';
 // 同一オリジンに管理者アプリ (/admin/) の Service Worker も同居しているため、
 // 後片付けはお客様アプリ自身のキャッシュだけに限定する。
 const CACHE_PREFIX = 'mayumi-app-';
@@ -134,6 +134,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const requestUrl = new URL(event.request.url);
+  // お礼ページ（thanks/。ログイン不要・アンケートの回答後の行き先）はアプリとは別のページ。
+  // ここで受け持つと、画像や PDF を差し替えたときに古いものが出ることがあるので、手を出さない（2026-12-07）
+  if (requestUrl.origin === self.location.origin && requestUrl.pathname.indexOf('/thanks/') !== -1) return;
   const isSameOrigin = requestUrl.origin === self.location.origin;
   if (isHtmlRequest(event.request) || (isSameOrigin && isNetworkFirstAsset(requestUrl))) {
     event.respondWith(networkFirst(event.request));
