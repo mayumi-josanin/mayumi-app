@@ -8445,6 +8445,54 @@ async function syncNativePushStatus() {
 syncNativePushStatus();
 
 // 通知の有効/無効を切り替え
+// ===== 通知がオフの方へのご案内（2026-12-06 院長のご依頼） =====
+// これからはアプリを中心にお知らせをお届けするので、通知がオフの方に、開いたときに
+// やさしくお声がけする。**強制はしない。**「今はしない」を押せば閉じ、2週間は出さない。
+// 一度オンにした方・登録前の方・ほかの案内が出ているときには出さない。
+const PUSH_INVITE_LAST_SHOWN_KEY = 'push_invite_last_shown_at';
+const PUSH_INVITE_INTERVAL_MS = 14 * 24 * 60 * 60 * 1000;
+
+function canOfferPushHere() {
+  if (isLikelyCapacitorRuntime()) return true;
+  // iPhone はホーム画面に追加したアプリでないと通知が届かない。ブラウザで開いている方に
+  // オンを勧めても、押したあとに届かないので出さない。
+  const ua = (window.navigator && window.navigator.userAgent) || '';
+  const isIos = /iPhone|iPad|iPod/.test(ua);
+  const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    (window.navigator && window.navigator.standalone === true);
+  if (isIos && !isStandalone) return false;
+  if (!('Notification' in window)) return false;
+  // 端末の設定で通知を断っている方は、アプリから押してもオンにできない
+  if (Notification.permission === 'denied') return false;
+  return true;
+}
+
+async function maybeInvitePushNotification() {
+  try {
+    if (isPushEnabled()) return;
+    if (!_profile || !_profile.memberId) return;
+    if (document.querySelector('.modal-bg.open')) return;
+    const lastShown = Number(localStorage.getItem(PUSH_INVITE_LAST_SHOWN_KEY) || 0);
+    if (Date.now() - lastShown < PUSH_INVITE_INTERVAL_MS) return;
+    if (!canOfferPushHere()) return;
+    localStorage.setItem(PUSH_INVITE_LAST_SHOWN_KEY, String(Date.now()));
+    const accepted = await showAppConfirm(
+      'まゆみ助産院では、これからこのアプリを中心に、\n' +
+      '休診日のお知らせ・イベントのご案内・新しい情報などを\nお届けしていきます。\n\n' +
+      '通知をオンにしていただくと、\n大切なお知らせを見逃さずに受け取れます。\n\n' +
+      '通知はマイページの「通知設定」から\nいつでもオン・オフを変えられます。',
+      {
+        title: '🔔 お知らせを受け取りませんか？',
+        confirmLabel: '通知をオンにする',
+        cancelLabel: '今はしない'
+      }
+    );
+    if (accepted) await togglePush();
+  } catch (e) {
+    console.error('push invite error:', e);
+  }
+}
+
 async function togglePush() {
   const Push = await waitForCapacitorPushPlugin(4000);
 
@@ -8857,6 +8905,8 @@ async function initApp() {
       });
     }
     updateNavBadges();
+    // 通知がオフの方へのご案内。画面が落ち着いてから出す（2026-12-06）
+    setTimeout(function () { maybeInvitePushNotification(); }, 1500);
     loadUserDevices().catch(function (error) {
       console.error('loadUserDevices error:', error);
     });
