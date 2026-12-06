@@ -52,3 +52,4 @@ html.ls-lock, html.ls-lock body { overflow: hidden; }
 .ls-image-hint { text-align: center; font-size: 12px; color: var(--text-light, #9a8070); margin: 0 0 8px; }
 .ls-section { margin: 22px 4px 10px; font-size: 15px; font-weight: 700; color: var(--sage-dark, #5a7a4e);
   padding-bottom: 6px; border-bottom: 2px solid rgba(138,158,126,.35); }
+.ls-entry[hidden] { display: none; }

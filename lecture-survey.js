@@ -65,20 +65,38 @@
       var key = m[1];
       var before = textNode.nodeValue.slice(0, m.index);
       var after = textNode.nodeValue.slice(m.index + m[0].length);
+      // 印の行は、受付の時間かどうかに関わらず、まず消す（お客様に [アンケート:…] の文字を見せない）
       var wrap = document.createElement('div');
       wrap.className = 'ls-entry';
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn primary ls-entry-btn';
-      btn.textContent = isDone(key) ? '✓ 回答済み（お礼ページを開く）' : '📝 アンケートに回答する';
-      btn.addEventListener('click', function () { openLectureSurvey(key); });
-      wrap.appendChild(btn);
+      wrap.hidden = true;
       var parent = textNode.parentNode;
       if (before) parent.insertBefore(document.createTextNode(before), textNode);
       parent.insertBefore(wrap, textNode);
       if (after) parent.insertBefore(document.createTextNode(after), textNode);
       parent.removeChild(textNode);
+      showEntryIfOpen(wrap, key);
     });
+  }
+
+  // 受付の時間（サーバーの state が "open"）のときだけボタンを出す（院長の依頼 2026-12-07）。
+  // 受付前・終了後・読めなかったときは何も出さない。
+  async function showEntryIfOpen(wrap, key) {
+    try {
+      var res = await fetch(apiUrl() + '?action=getLectureSurvey&key=' + encodeURIComponent(key) + '&t=' + Date.now());
+      var json = await res.json();
+      if (!json || json.status !== 'ok' || !json.survey || json.survey.state !== 'open') return;
+    } catch (e) {
+      console.error('lecture survey state error:', e);
+      return;
+    }
+    if (!wrap.isConnected) return; // 待っている間に閉じられた
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn primary ls-entry-btn';
+    btn.textContent = isDone(key) ? '✓ 回答済み（お礼ページを開く）' : '📝 アンケートに回答する';
+    btn.addEventListener('click', function () { openLectureSurvey(key); });
+    wrap.appendChild(btn);
+    wrap.hidden = false;
   }
 
   function hookMenuDetail() {
@@ -157,12 +175,16 @@
       return;
     }
     state = { key: key, survey: survey, values: {}, sending: false };
-    if (isDone(key)) {
-      renderCompletion(true);
+    if (survey.state === 'before') {
+      show(shell(survey.title, '<p class="ls-intro">このアンケートは、まだ受け付けを始めていません。</p>'));
       return;
     }
-    if (!survey.accepting) {
+    if (survey.state === 'closed' || !survey.accepting) {
       show(shell(survey.title, '<p class="ls-intro">このアンケートの受け付けは終了しました。<br>ご協力ありがとうございました。</p>'));
+      return;
+    }
+    if (isDone(key)) {
+      renderCompletion(true);
       return;
     }
     renderForm();
