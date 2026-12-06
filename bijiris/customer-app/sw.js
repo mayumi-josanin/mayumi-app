@@ -1,19 +1,20 @@
-const CACHE_NAME = "mayumi-customer-survey-v185";
-const ASSET_VERSION = "20261202-01";
+const CACHE_NAME = "mayumi-customer-survey-v186";
+// **index.html が実際に読み込む住所（?v= まで）と同じに書くこと。**（2026-12-06 直した）
+// 以前は全部を1つの版（ASSET_VERSION）で書いていて、index.html の ?v= と食い違っていた。
+// そのため app.js などが一度も端末に残らず、開くたびにネットから取り直していた
+// （電波が弱いと、そのぶん開くのが遅れる）。
+// 食い違いは `npm run check`（scripts/check-sw-assets.js）で見つける。
 const APP_ASSETS = [
   "./",
   "./index.html",
-  `./styles.css?v=${ASSET_VERSION}`,
-  `./app.js?v=${ASSET_VERSION}`,
-  `./manifest.webmanifest?v=${ASSET_VERSION}`,
-  `./icons/apple-touch-icon.png?v=${ASSET_VERSION}`,
-  `./icons/icon-192.png?v=${ASSET_VERSION}`,
-  `./icons/icon-512.png?v=${ASSET_VERSION}`,
-  `../shared/assets/bijiris-stamp.png?v=${ASSET_VERSION}`,
-  `./img/stamp-bijiris.png?v=${ASSET_VERSION}`,
-  `../default-surveys.js?v=${ASSET_VERSION}`,
-  `../shared/api.js?v=${ASSET_VERSION}`,
-  `../shared/photo-loader.js?v=${ASSET_VERSION}`,
+  "./styles.css?v=20261206-01",
+  "./app.js?v=20261206-01",
+  "./manifest.webmanifest?v=20260928-01",
+  "./icons/apple-touch-icon.png?v=20260928-01",
+  "./icons/icon-192.png?v=20260928-01",
+  "../default-surveys.js?v=20260928-01",
+  "../shared/api.js?v=20261202-01",
+  "../shared/photo-loader.js?v=20260928-01",
 ];
 const APP_ASSET_URLS = new Set(APP_ASSETS.map((asset) => new URL(asset, self.location.href).toString()));
 

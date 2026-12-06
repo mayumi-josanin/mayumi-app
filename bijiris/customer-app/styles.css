@@ -137,6 +137,18 @@ main {
   display: block;
 }
 
+/* 開いた直後、最初の画面が決まるまでだけ出す（2026-12-06） */
+.boot-loading {
+  padding: 64px 0;
+  text-align: center;
+  color: var(--text-light);
+  font-size: 14px;
+}
+
+.boot-loading[hidden] {
+  display: none;
+}
+
 .welcome-card,
 .section-card {
   margin-bottom: 16px;

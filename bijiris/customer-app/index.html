@@ -11,7 +11,7 @@
     <link rel="manifest" href="./manifest.webmanifest?v=20260928-01" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=20260928-01" sizes="180x180" />
     <link rel="icon" href="./icons/icon-192.png?v=20260928-01" sizes="192x192" />
-    <link rel="stylesheet" href="./styles.css?v=20261204-01" />
+    <link rel="stylesheet" href="./styles.css?v=20261206-01" />
   </head>
   <body>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -36,7 +36,14 @@
     <main>
       <!-- ログインは入口（/start/）だけで行う。このアプリでは会員登録もパスコードも聞かない。
            入口を通っていない方には、ここで登録のご案内だけをする。 -->
-      <section id="page-login" class="page active">
+      <!-- 開いた直後は、どの画面も出さずにこれだけを出す（2026-12-06 院長のご依頼）。
+           以前はログインの案内（下の page-login）を最初から出しておき、app.js が
+           読み終わってから回数券の画面へ切り替えていた。読み込みが遅いときに、
+           登録済みの方にも「入口からお入りください」が一瞬見えていた。
+           app.js の setPage() が最初の画面を決めたときに隠れる。 -->
+      <div id="bootLoading" class="boot-loading" role="status">読み込んでいます…</div>
+
+      <section id="page-login" class="page">
         <section class="welcome-card">
           <p class="eyebrow">Member</p>
           <h1>入口からお入りください</h1>
@@ -165,6 +172,17 @@
     <script src="../shared/gas-config.js?v=20260417-13"></script>
     <script src="../shared/api.js?v=20261202-01"></script>
     <script src="../shared/photo-loader.js?v=20260928-01"></script>
-    <script src="./app.js?v=20261204-03"></script>
+    <script src="./app.js?v=20261206-01"></script>
+    <script>
+      // 念のための逃げ道。app.js が途中で止まって画面が決まらなかったときに、
+      // 「読み込んでいます…」のまま止まらないよう、ログインの案内を出す。
+      setTimeout(function () {
+        if (document.querySelector(".page.active")) return;
+        var boot = document.getElementById("bootLoading");
+        if (boot) boot.hidden = true;
+        var login = document.getElementById("page-login");
+        if (login) login.classList.add("active");
+      }, 8000);
+    </script>
   </body>
 </html>

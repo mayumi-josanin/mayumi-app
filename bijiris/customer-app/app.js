@@ -17,7 +17,10 @@ const BIJIRIS_NEW_BADGE_DAYS = 7;
 const BIJIRIS_HISTORY_LIMIT = 8;
 const APP_VERSION = "20260603-01";
 const CACHE_PREFIX = "mayumi-customer-survey-";
-const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v180";
+// **sw.js の CACHE_NAME と必ず同じにする。**（npm run check で確かめる）
+// ここが古いままだと、下の pruneAppCaches() が「いまの保存」まで古いものとして消し、
+// 開くたびにネットから取り直すことになる（2026-12-06 まで v180 のままだった）。
+const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v186";
 const AUTO_CACHE_MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const AUTO_CACHE_MAINTENANCE_KEY = "mayumi_customer_cache_maintenance_at";
 // 前回開いたときの中身。Apps Script は応答までに数秒かかるので、
@@ -2434,6 +2437,9 @@ function setPage(page) {
     page = "login";
   }
   const navPage = page === "survey" ? "home" : page;
+  // 開いた直後の「読み込んでいます…」を隠す（index.html の bootLoading）
+  const bootLoading = document.getElementById("bootLoading");
+  if (bootLoading) bootLoading.hidden = true;
   document.querySelectorAll(".page").forEach((node) => {
     node.classList.toggle("active", node.id === `page-${page}`);
   });
