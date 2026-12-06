@@ -1,0 +1,50 @@
+/* 講座アンケート（lecture-survey.js）。答える画面の形はビジリスのアンケートにそろえる（2026-12-06） */
+html.ls-lock, html.ls-lock body { overflow: hidden; }
+.ls-entry { margin: 14px 0; }
+.ls-entry-btn { width: 100%; }
+/* アプリの小窓（.modal-bg は 20000）より上、お知らせの帯（.toast は 21000）より下 */
+.ls-overlay { position: fixed; inset: 0; z-index: 20500; background: var(--cream, #fdf8f0); overflow-y: auto;
+  -webkit-overflow-scrolling: touch; display: none; }
+.ls-overlay.open { display: block; }
+.ls-sheet { max-width: 640px; margin: 0 auto; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
+.ls-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px;
+  padding: calc(12px + env(safe-area-inset-top)) 0 12px; background: var(--cream, #fdf8f0);
+  border-bottom: 1px solid var(--border, rgba(122,92,62,.13)); }
+.ls-title { flex: 1; font-weight: 700; font-size: 17px; color: var(--text-dark, #3d2e1e); }
+.ls-close { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--warm-white, #fefcf8);
+  font-size: 22px; color: var(--text-mid, #6b5040); box-shadow: 0 2px 8px var(--shadow-soft, rgba(60,40,20,.06)); }
+.ls-body { padding-top: 16px; }
+.ls-loading, .ls-error { text-align: center; color: var(--text-light, #9a8070); padding: 48px 0; line-height: 1.8; }
+.ls-intro { font-size: 14px; line-height: 1.9; color: var(--text-mid, #6b5040); background: var(--warm-white, #fefcf8);
+  border-radius: 16px; padding: 14px 16px; margin: 0 0 16px; }
+.ls-q { background: var(--warm-white, #fefcf8); border: 1px solid var(--border, rgba(122,92,62,.13)); border-radius: 18px;
+  padding: 16px; margin-bottom: 14px; box-shadow: 0 6px 18px var(--shadow-soft, rgba(60,40,20,.06)); }
+.ls-q-label { font-weight: 700; font-size: 15px; line-height: 1.7; color: var(--text-dark, #3d2e1e); margin-bottom: 12px; }
+.ls-q-no { display: inline-block; margin-right: 6px; color: var(--sage-dark, #5a7a4e); }
+.ls-required, .ls-optional { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px;
+  vertical-align: 2px; font-weight: 700; }
+.ls-required { background: var(--blush, #e8c9b5); color: var(--brown, #7a5c3e); }
+.ls-optional { background: rgba(138,158,126,.15); color: var(--sage-dark, #5a7a4e); }
+.ls-rating { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.ls-rate { position: relative; }
+.ls-rate input { position: absolute; opacity: 0; inset: 0; }
+.ls-rate span { display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 14px;
+  border: 1.5px solid var(--border, rgba(122,92,62,.2)); background: #fff; font-size: 18px; font-weight: 700; color: var(--text-mid, #6b5040); }
+.ls-rate input:checked + span { background: var(--sage, #8a9e7e); border-color: var(--sage, #8a9e7e); color: #fff; }
+.ls-rating-ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--text-light, #9a8070); }
+.ls-options { display: grid; gap: 8px; }
+.ls-option { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: #fff;
+  border: 1.5px solid var(--border, rgba(122,92,62,.2)); font-size: 15px; color: var(--text-dark, #3d2e1e); }
+.ls-option input { width: 20px; height: 20px; accent-color: var(--sage-dark, #5a7a4e); flex: none; }
+.ls-option:has(input:checked) { border-color: var(--sage, #8a9e7e); background: rgba(138,158,126,.1); }
+.ls-text, .ls-other { width: 100%; box-sizing: border-box; border-radius: 14px; border: 1.5px solid var(--border, rgba(122,92,62,.2));
+  padding: 12px 14px; font: inherit; font-size: 15px; background: #fff; color: var(--text-dark, #3d2e1e); }
+.ls-other[hidden] { display: none; }
+.ls-q-error { margin-top: 8px; color: var(--danger, #c0392b); font-size: 13px; font-weight: 700; }
+.ls-q-error[hidden] { display: none; }
+.ls-wide { display: block; width: 100%; box-sizing: border-box; text-align: center; text-decoration: none; margin-top: 10px; }
+.ls-submit { margin-top: 8px; }
+.ls-note { text-align: center; font-size: 12px; color: var(--text-light, #9a8070); margin-top: 10px; }
+.ls-done-mark { text-align: center; font-size: 40px; margin: 12px 0 4px; }
+.ls-done-text { text-align: center; line-height: 1.9; color: var(--text-dark, #3d2e1e); margin-bottom: 14px; }
+.ls-image { display: block; width: 100%; height: auto; border-radius: 14px; margin: 0 0 12px; box-shadow: 0 6px 18px var(--shadow-soft, rgba(60,40,20,.06)); }
