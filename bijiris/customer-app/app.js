@@ -20,7 +20,7 @@ const CACHE_PREFIX = "mayumi-customer-survey-";
 // **sw.js の CACHE_NAME と必ず同じにする。**（npm run check で確かめる）
 // ここが古いままだと、下の pruneAppCaches() が「いまの保存」まで古いものとして消し、
 // 開くたびにネットから取り直すことになる（2026-12-06 まで v180 のままだった）。
-const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v186";
+const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v187";
 const AUTO_CACHE_MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const AUTO_CACHE_MAINTENANCE_KEY = "mayumi_customer_cache_maintenance_at";
 // 前回開いたときの中身。Apps Script は応答までに数秒かかるので、
@@ -5056,6 +5056,24 @@ function renderFormPanel(survey) {
     if (countQuestion && expected && (countQuestion.options || []).includes(expected)) {
       if (!normalizeText(draft.values[countQuestion.id]) && !appState.editingResponseId) draft.values[countQuestion.id] = expected;
       if (normalizeText(draft.values[countQuestion.id])) hiddenAutoQuestionIds.add(countQuestion.id);
+    }
+  }
+  // モニターアンケート・施術後の「何回目のビジリスですか」も、スタンプの数＋1を入れて聞かない（院長 2026-12-07）。
+  // 数えられない・選択肢を超える・送った回答を直しているときは、今までどおり出す。
+  // 数がずれていたら、院長が管理画面の回答管理で直す（スタンプカードも直した回数で数え直される）
+  // 記録を読み込み中・読めなかったときは数えない（0件として「2回目」にしてしまわないように）
+  if (
+    surveyId === MONITOR_SURVEY_ID &&
+    !appState.editingResponseId &&
+    !appState.historyLoading &&
+    !appState.historyLoadError &&
+    computeMonitorCard()
+  ) {
+    const roundQuestion = visibleQuestions.find((question) => question.id === MONITOR_ROUND_QUESTION_ID);
+    const expected = roundQuestion ? getExpectedAnswerFromHistory(roundQuestion, surveyId) : "";
+    if (roundQuestion && expected && (roundQuestion.options || []).includes(expected)) {
+      draft.values[roundQuestion.id] = expected;
+      hiddenAutoQuestionIds.add(roundQuestion.id);
     }
   }
   const renderableQuestions = visibleQuestions.filter(
