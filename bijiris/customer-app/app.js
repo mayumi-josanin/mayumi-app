@@ -20,7 +20,7 @@ const CACHE_PREFIX = "mayumi-customer-survey-";
 // **sw.js の CACHE_NAME と必ず同じにする。**（npm run check で確かめる）
 // ここが古いままだと、下の pruneAppCaches() が「いまの保存」まで古いものとして消し、
 // 開くたびにネットから取り直すことになる（2026-12-06 まで v180 のままだった）。
-const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v187";
+const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v188";
 const AUTO_CACHE_MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const AUTO_CACHE_MAINTENANCE_KEY = "mayumi_customer_cache_maintenance_at";
 // 前回開いたときの中身。Apps Script は応答までに数秒かかるので、
@@ -370,6 +370,9 @@ const appState = {
   serverTicketStampAdjustment: 0,
   // 期間中のモニターの方か（サーバーの顧客の形の monitorActive。院長 2026-11-30）
   monitorActive: false,
+  // 計測写真一覧（サーバーの顧客の形の measurementPhotos。管理画面の「計測写真」と同じもの。院長 2026-12-07）。
+  // 届いていなければ null（そのときは前のとおり、アンケートの回答に付いた写真から作る）
+  measurementPhotoDays: null,
   // モニターを終えた方の回数券の特別料金（サーバーの monitor_discount が決める。院長 2026-12-03）。対象外は null
   monitorDiscount: null,
   // モニターの募集とこの方のお申し込みの状態（サーバーの monitor_apply。院長 2026-12-03）。募集が無ければ null
@@ -530,6 +533,7 @@ function hydrateFromSnapshot() {
     appState.serverTicketStampAdjustment = snapshot.serverTicketStampAdjustment;
   }
   if (snapshot.monitorActive !== undefined) appState.monitorActive = snapshot.monitorActive === true;
+  if (Array.isArray(snapshot.measurementPhotoDays)) appState.measurementPhotoDays = snapshot.measurementPhotoDays;
   if (snapshot.monitorDiscount !== undefined) appState.monitorDiscount = snapshot.monitorDiscount || null;
   if (snapshot.monitorRecruit !== undefined) appState.monitorRecruit = snapshot.monitorRecruit || null;
   if (Array.isArray(snapshot.campaignButtons)) appState.campaignButtons = snapshot.campaignButtons;
@@ -3706,6 +3710,7 @@ function 前の方の記録を端末から消す_() {
   appState.serverTicketCard = null;
   appState.serverTicketStampAdjustment = 0;
   appState.monitorActive = false;
+  appState.measurementPhotoDays = null;
   appState.monitorDiscount = null;
   appState.monitorRecruit = null;
   appState.campaignButtons = [];
@@ -3869,6 +3874,9 @@ async function loadHistory() {
     appState.serverTicketStampAdjustment = 受け取った.ticketStampAdjustment;
     // 受け取るのは履歴の読み込みからだけ（ほかの道の顧客の形は GAS が作り直していて、この項目が無い）
     appState.monitorActive = result.customerProfile?.monitorActive === true;
+    appState.measurementPhotoDays = Array.isArray(result.customerProfile?.measurementPhotos)
+      ? result.customerProfile.measurementPhotos
+      : null;
     appState.monitorDiscount = result.customerProfile?.monitorDiscount || null;
     appState.monitorRecruit = result.customerProfile?.monitorRecruit || null;
     appState.campaignButtons = Array.isArray(result.customerProfile?.campaignButtons) ? result.customerProfile.campaignButtons : [];
@@ -3878,6 +3886,7 @@ async function loadHistory() {
       serverTicketCard: appState.serverTicketCard,
       serverTicketStampAdjustment: appState.serverTicketStampAdjustment,
       monitorActive: appState.monitorActive,
+      measurementPhotoDays: appState.measurementPhotoDays,
       monitorDiscount: appState.monitorDiscount,
       monitorRecruit: appState.monitorRecruit,
       campaignButtons: appState.campaignButtons,
@@ -7379,7 +7388,33 @@ function normalizeMeasurementPhotoStageLabel(label) {
   return stripped || normalized;
 }
 
+// サーバーが渡す計測写真（計測日ごと）から一覧を作る（院長 2026-12-07）。
+// 管理画面の顧客の「計測写真」と同じもの（Google フォームで送った写真・受付で撮った写真も入り、二重は除いてある）
+function buildMeasurementPhotoGroupsFromServer(days) {
+  return days
+    .filter((day) => Array.isArray(day?.files) && day.files.length)
+    .map((day, index) => {
+      const timing = normalizeText(day.timing);
+      return {
+        id: `day:${normalizeText(day.date) || index}`,
+        response: null,
+        questionId: "",
+        label: "計測写真",
+        files: day.files.filter((file) => normalizeText(file?.fileId)),
+        kind: /モニター/.test(timing) ? "monitor" : "measurement",
+        stageLabel: timing ? `計測写真（${timing}）` : "計測写真",
+        // 日付だけなので、その日の正午にしておく（時差で前の日に見えないように）
+        submittedAt: normalizeText(day.date) ? `${normalizeText(day.date)}T12:00:00+09:00` : "",
+        ticketInfo: [],
+        dateOnly: true,
+      };
+    });
+}
+
 function buildMeasurementPhotoGroups() {
+  if (Array.isArray(appState.measurementPhotoDays)) {
+    return buildMeasurementPhotoGroupsFromServer(appState.measurementPhotoDays);
+  }
   const responses = getVisibleHistoryResponses()
     .map((response, originalIndex) => ({ response, originalIndex }))
     .sort((a, b) => {
@@ -7698,7 +7733,7 @@ function renderMeasurementPhotoTimeline(entries) {
                 <div class="measurement-photo-entry-order">#${escapeHtml(entry.orderLabel)}</div>
                 <strong>${escapeHtml(entry.title)}</strong>
                 <div class="meta">${escapeHtml(entry.photoLabel)}</div>
-                <div class="meta">${escapeHtml(formatDate(entry.submittedAt))}</div>
+                <div class="meta">${escapeHtml(entry.group?.dateOnly ? String(formatDate(entry.submittedAt)).split(" ")[0] : formatDate(entry.submittedAt))}</div>
               </button>
               ${
                 entry.id === appState.selectedMeasurementPhotoComparisonId
@@ -7810,7 +7845,7 @@ function renderMeasurements() {
 
       <article class="history-card">
         <strong>計測写真一覧</strong>
-        <div class="meta">アンケートでアップロードした順に並んでいます。見たい項目のボタンを押すと、すぐ下に計測写真が表示されます。</div>
+        <div class="meta">${Array.isArray(appState.measurementPhotoDays) ? "計測した日の順に並んでいます" : "アンケートでアップロードした順に並んでいます"}。見たい項目のボタンを押すと、すぐ下に計測写真が表示されます。</div>
         ${renderMeasurementPhotoTimeline(photoTimelineEntries)}
       </article>
     </div>
