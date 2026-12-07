@@ -7,9 +7,10 @@
  *   アプリのメニューの画面で、その行が「アンケートに回答する」ボタンになる。
  *
  * ■ 決めごと
- *   - 無記名。サーバーへ送るのは答えだけ（会員番号・端末の番号・お名前は送らない）。
+ *   - 名前つき（2026-12-07 院長の判断）。答える画面のはじめで、お客様にそう伝える（説明文はサーバー側）。
+ *     サーバーへ送るのは答えと会員番号だけ（お名前・端末の番号は送らない。お名前はサーバーが台帳から引く）。
  *     サーバー側（services/manage/apps/kouza/api.py）でも、決まった設問の答えだけを残す。
- *   - 1人1回。送ったことは「この端末の中だけ」で覚える（サーバーに端末の番号を残さないため）。
+ *   - 1人1回。端末の中で覚えるのに加えて、サーバーも同じ会員の2回目を断る。
  *     送ったあとにもう一度押すと、回答後の画面（おうちケアシート）をもう一度見られる。
  *   - 答える画面の形は、ビジリスのアンケートにそろえる（5段階・選択・その他の書き込み）。
  *     データはビジリスとは別。
@@ -39,6 +40,12 @@
   function toast(msg) {
     try { if (typeof showToast === 'function') { showToast(msg); return; } } catch (e) { }
     window.alert(msg);
+  }
+
+  // ログイン中の会員番号（app.js の _profile）。無ければ空
+  function memberId() {
+    try { if (typeof _profile !== 'undefined' && _profile && _profile.memberId) return String(_profile.memberId); } catch (e) { }
+    try { return localStorage.getItem('member_id') || ''; } catch (e) { return ''; }
   }
 
   function isDone(key) {
@@ -304,7 +311,7 @@
         method: 'POST',
         // CORS の下見を起こさないよう text/plain（app.js の postToGAS と同じ）
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ type: 'submitLectureSurvey', key: state.key, answers: answers })
+        body: JSON.stringify({ type: 'submitLectureSurvey', key: state.key, memberId: memberId(), answers: answers })
       });
       var json = await res.json();
       if (!json || json.status !== 'ok') throw new Error((json && json.message) || 'error');
