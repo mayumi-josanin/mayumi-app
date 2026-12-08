@@ -8447,24 +8447,37 @@ syncNativePushStatus();
 // 通知の有効/無効を切り替え
 // ===== 通知がオフの方へのご案内（2026-12-06 院長のご依頼） =====
 // これからはアプリを中心にお知らせをお届けするので、通知がオフの方に、開いたときに
-// やさしくお声がけする。**強制はしない。**「今はしない」を押せば閉じ、2週間は出さない。
+// やさしくお声がけする。**強制はしない。**「今はしない」（または「わかりました」）で閉じ、2週間は出さない。
 // 一度オンにした方・登録前の方・ほかの案内が出ているときには出さない。
 const PUSH_INVITE_LAST_SHOWN_KEY = 'push_invite_last_shown_at';
 const PUSH_INVITE_INTERVAL_MS = 14 * 24 * 60 * 60 * 1000;
 
-function canOfferPushHere() {
-  if (isLikelyCapacitorRuntime()) return true;
-  // iPhone はホーム画面に追加したアプリでないと通知が届かない。ブラウザで開いている方に
-  // オンを勧めても、押したあとに届かないので出さない。
+// どの案内を出すか（2026-12-08 院長のご依頼で、オンにできない方にも案内を足した）
+//   'offer'       … 「通知をオンにする」ボタンで、その場でオンにできる方
+//   'add-to-home' … iPhone でブラウザから開いている方。ホーム画面に追加しないと通知が届かない
+//   'settings'    … スマホ本体（ブラウザ）の設定で通知を断っている方。アプリのボタンではオンにできない
+//   ''            … 案内しない（通知の仕組みが無い端末など）
+function pushInviteKind() {
+  if (isLikelyCapacitorRuntime()) return 'offer';
   const ua = (window.navigator && window.navigator.userAgent) || '';
   const isIos = /iPhone|iPad|iPod/.test(ua);
   const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
     (window.navigator && window.navigator.standalone === true);
-  if (isIos && !isStandalone) return false;
-  if (!('Notification' in window)) return false;
-  // 端末の設定で通知を断っている方は、アプリから押してもオンにできない
-  if (Notification.permission === 'denied') return false;
-  return true;
+  if (isIos && !isStandalone) return 'add-to-home';
+  if (!('Notification' in window)) return '';
+  if (Notification.permission === 'denied') return 'settings';
+  return 'offer';
+}
+
+function buildPushSettingsGuide() {
+  const ua = (window.navigator && window.navigator.userAgent) || '';
+  if (/iPhone|iPad|iPod/.test(ua)) {
+    return 'iPhone の「設定」アプリ →「通知」→\n「まゆみ助産院」を開き、\n「通知を許可」をオンにしてください。';
+  }
+  if (/Android/.test(ua)) {
+    return 'スマホの「設定」→「アプリ」→\n「まゆみ助産院」（または Chrome）→「通知」を開き、\nオンにしてください。';
+  }
+  return 'お使いのブラウザの設定で、\nこのサイトの通知を「許可」にしてください。';
 }
 
 async function maybeInvitePushNotification() {
@@ -8474,11 +8487,37 @@ async function maybeInvitePushNotification() {
     if (document.querySelector('.modal-bg.open')) return;
     const lastShown = Number(localStorage.getItem(PUSH_INVITE_LAST_SHOWN_KEY) || 0);
     if (Date.now() - lastShown < PUSH_INVITE_INTERVAL_MS) return;
-    if (!canOfferPushHere()) return;
+    const kind = pushInviteKind();
+    if (!kind) return;
     localStorage.setItem(PUSH_INVITE_LAST_SHOWN_KEY, String(Date.now()));
-    const accepted = await showAppConfirm(
+    const intro =
       'まゆみ助産院では、これからこのアプリを中心に、\n' +
-      '休診日のお知らせ・イベントのご案内・新しい情報などを\nお届けしていきます。\n\n' +
+      '休診日のお知らせ・イベントのご案内・新しい情報などを\nお届けしていきます。\n\n';
+    if (kind === 'add-to-home') {
+      // iPhone のブラウザでは通知が届かない。ホーム画面に追加した「アプリ」から開けば届く
+      await showAppAlert(
+        intro +
+        'iPhone では、このページを「ホーム画面に追加」して、\nそこから開くと通知を受け取れます。\n\n' +
+        '① Safari の下の共有ボタン（□に↑）を押す\n' +
+        '②「ホーム画面に追加」を選ぶ\n' +
+        '③ ホーム画面の「まゆみ助産院」から開き、\n　 マイページの「通知設定」でオンにする\n\n' +
+        '※ LINE などから開いている方は、右下のメニューから\n「Safari で開く」を選んでから行ってください。',
+        { title: '🔔 お知らせを受け取りませんか？', confirmLabel: 'わかりました' }
+      );
+      return;
+    }
+    if (kind === 'settings') {
+      await showAppAlert(
+        intro +
+        '今は、スマホの設定で通知が「許可しない」に\nなっています。\n\n' +
+        buildPushSettingsGuide() + '\n\n' +
+        'オンにしたあと、アプリを開き直してください。',
+        { title: '🔔 通知がオフになっています', confirmLabel: 'わかりました' }
+      );
+      return;
+    }
+    const accepted = await showAppConfirm(
+      intro +
       '通知をオンにしていただくと、\n大切なお知らせを見逃さずに受け取れます。\n\n' +
       '通知はマイページの「通知設定」から\nいつでもオン・オフを変えられます。',
       {
