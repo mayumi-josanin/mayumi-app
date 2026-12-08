@@ -20,7 +20,7 @@ const CACHE_PREFIX = "mayumi-customer-survey-";
 // **sw.js の CACHE_NAME と必ず同じにする。**（npm run check で確かめる）
 // ここが古いままだと、下の pruneAppCaches() が「いまの保存」まで古いものとして消し、
 // 開くたびにネットから取り直すことになる（2026-12-06 まで v180 のままだった）。
-const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v189";
+const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v190";
 const AUTO_CACHE_MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const AUTO_CACHE_MAINTENANCE_KEY = "mayumi_customer_cache_maintenance_at";
 // 前回開いたときの中身。Apps Script は応答までに数秒かかるので、
@@ -4057,7 +4057,11 @@ function renderSurveys() {
             ${availability.open && !resubmissionBlocked ? "" : "disabled"}
           >
             <strong>${escapeHtml(survey.title)}</strong>
-            <span>${escapeHtml(survey.description)}</span>
+            ${
+              // モニターアンケートは一覧では説明文を出さない（院長 2026-12-08）。
+              // 「いちばん上でタイミングを選んで」の案内は、開いた画面の方に残す
+              survey.id === MONITOR_SURVEY_ID ? "" : `<span>${escapeHtml(survey.description)}</span>`
+            }
             <div class="survey-card-meta">
               <span class="badge ${availability.open && !resubmissionBlocked ? "open" : "closed"}">${escapeHtml(resubmissionBlocked ? "再送信待ち" : availability.label)}</span>
               ${hasDraft ? `<span class="badge draft">下書きあり</span>` : ""}

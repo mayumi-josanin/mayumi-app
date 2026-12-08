@@ -1,4 +1,4 @@
-const CACHE_NAME = "mayumi-customer-survey-v189";
+const CACHE_NAME = "mayumi-customer-survey-v190";
 // **index.html が実際に読み込む住所（?v= まで）と同じに書くこと。**（2026-12-06 直した）
 // 以前は全部を1つの版（ASSET_VERSION）で書いていて、index.html の ?v= と食い違っていた。
 // そのため app.js などが一度も端末に残らず、開くたびにネットから取り直していた
@@ -8,7 +8,7 @@ const APP_ASSETS = [
   "./",
   "./index.html",
   "./styles.css?v=20261206-01",
-  "./app.js?v=20261208-03",
+  "./app.js?v=20261208-04",
   "./manifest.webmanifest?v=20260928-01",
   "./icons/apple-touch-icon.png?v=20260928-01",
   "./icons/icon-192.png?v=20260928-01",
