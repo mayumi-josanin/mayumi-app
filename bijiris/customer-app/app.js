@@ -20,7 +20,7 @@ const CACHE_PREFIX = "mayumi-customer-survey-";
 // **sw.js の CACHE_NAME と必ず同じにする。**（npm run check で確かめる）
 // ここが古いままだと、下の pruneAppCaches() が「いまの保存」まで古いものとして消し、
 // 開くたびにネットから取り直すことになる（2026-12-06 まで v180 のままだった）。
-const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v188";
+const ACTIVE_CACHE_NAME = "mayumi-customer-survey-v189";
 const AUTO_CACHE_MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const AUTO_CACHE_MAINTENANCE_KEY = "mayumi_customer_cache_maintenance_at";
 // 前回開いたときの中身。Apps Script は応答までに数秒かかるので、
@@ -7085,16 +7085,46 @@ function renderResponseTicketInfo(response) {
   `;
 }
 
+// 以前の Google フォームの回答（院長の依頼 2026-12-07）。そのアンケートはもう公開していないが、
+// 「履歴」には見るだけで出す。**ここ（履歴の画面）だけ**で足す。スタンプや回数の数え方は今の回答だけのまま
+const PAST_FORM_SURVEY_PREFIX = "survey_gform_";
+
+function isPastFormResponse(response) {
+  return normalizeText(response?.surveyId).startsWith(PAST_FORM_SURVEY_PREFIX);
+}
+
+// 以前の Google フォームの回答の見出し。「ビジリス〜（Googleフォーム）」ではなく、
+// 今のアンケートと同じ呼び方にする（院長 2026-12-08）
+const PAST_FORM_TITLES = {
+  survey_gform_session: "施術後アンケート",
+  survey_gform_ticket_end: "回数券終了アンケート",
+  survey_gform_monitor_end: "モニター終了アンケート",
+};
+
+function pastFormTitle(response) {
+  const named = PAST_FORM_TITLES[normalizeText(response?.surveyId)];
+  if (named) return named;
+  return (
+    normalizeText(response?.surveyTitle)
+      .replace(/[（(]\s*Google\s*フォーム\s*[）)]\s*$/i, "")
+      .replace(/^ビジリス\s*/, "")
+      .trim() || "アンケート"
+  );
+}
+
 function groupHistoryBySurvey() {
   const groups = new Map();
-  getVisibleHistoryResponses()
+  const visible = getVisibleHistoryResponses();
+  const pastForms = appState.history.filter((response) => isPastFormResponse(response) && !visible.includes(response));
+  visible
+    .concat(pastForms)
     .slice()
     .sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt))
     .forEach((response) => {
       const key = normalizeText(response.surveyId || response.surveyTitle || response.id);
       const current = groups.get(key) || {
         surveyId: response.surveyId || key,
-        surveyTitle: response.surveyTitle || "アンケート",
+        surveyTitle: isPastFormResponse(response) ? pastFormTitle(response) : response.surveyTitle || "アンケート",
         latestAt: response.submittedAt,
         responses: [],
       };
@@ -7116,6 +7146,7 @@ function renderHistorySurveyGroups(groups) {
           (group) => `
             <button class="history-card history-nav-card" type="button" data-history-survey="${escapeHtml(group.surveyId)}">
               <strong>${escapeHtml(group.surveyTitle)}</strong>
+              ${isPastFormResponse(group.responses[0]) ? `<div class="meta">以前の回答です（見るだけ）</div>` : ""}
               <div class="meta">回答数: ${group.responses.length}件</div>
               <div class="meta">最新回答: ${formatDate(group.latestAt)}</div>
             </button>
@@ -7193,6 +7224,8 @@ function renderHistoryDetail(group, response) {
     <article class="history-card">
       ${renderResponseTicketInfo(response)}
       ${response.answers
+        // 以前の Google フォームの回答は、答えていない質問を出さない（「回数券と答えた方へ」など、人によって空の欄が多い）
+        .filter((answer) => !isPastFormResponse(response) || normalizeText(Array.isArray(answer?.value) ? answer.value.join("") : answer?.value) || (Array.isArray(answer?.files) && answer.files.length))
         .map(
           (answer) => `
             <div class="history-answer">
@@ -7203,7 +7236,9 @@ function renderHistoryDetail(group, response) {
         )
         .join("")}
       ${
-        canEditResponse(response)
+        isPastFormResponse(response)
+          ? `<div class="meta">以前の Google フォームの回答です。見るだけで、直すことはできません。</div>`
+          : canEditResponse(response)
           ? `
             <div class="action-row">
               <div class="meta">回答後24時間以内は修正できます。</div>
@@ -7390,6 +7425,21 @@ function normalizeMeasurementPhotoStageLabel(label) {
 
 // サーバーが渡す計測写真（計測日ごと）から一覧を作る（院長 2026-12-07）。
 // 管理画面の顧客の「計測写真」と同じもの（Google フォームで送った写真・受付で撮った写真も入り、二重は除いてある）
+function shortMeasurementPhotoTiming(timing) {
+  const parts = normalizeText(timing).split("・").map((part) => part.trim()).filter(Boolean);
+  // アンケートの名前（「〜アンケート（1回目の写真）」など）ではない方を選ぶ
+  const plain = parts.find((part) => !/アンケート/.test(part));
+  if (plain) return plain;
+  if (!parts.length) return "";
+  // アンケート名しか無いときは、かっこ書きを外して「〜アンケート」→「〜時」に
+  return parts[0].replace(/[（(].*?[）)]/g, "").replace(/アンケート$/, "時").trim();
+}
+
+function formatPhotoDaySlash(date) {
+  const m = normalizeText(date).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}/${m[2]}/${m[3]}` : "";
+}
+
 function buildMeasurementPhotoGroupsFromServer(days) {
   return days
     .filter((day) => Array.isArray(day?.files) && day.files.length)
@@ -7402,7 +7452,10 @@ function buildMeasurementPhotoGroupsFromServer(days) {
         label: "計測写真",
         files: day.files.filter((file) => normalizeText(file?.fileId)),
         kind: /モニター/.test(timing) ? "monitor" : "measurement",
-        stageLabel: timing ? `計測写真（${timing}）` : "計測写真",
+        // 見出しは「回数券終了時　2026/12/08」の形（院長 2026-12-08）。
+        // サーバーの timing は「回数券終了アンケート（1回目の写真）・回数券終了時」のように
+        // アンケート名とつながって長くなるので、時期の言葉だけを取り出す
+        stageLabel: [shortMeasurementPhotoTiming(timing), formatPhotoDaySlash(day.date)].filter(Boolean).join("　") || "計測写真",
         // 日付だけなので、その日の正午にしておく（時差で前の日に見えないように）
         submittedAt: normalizeText(day.date) ? `${normalizeText(day.date)}T12:00:00+09:00` : "",
         ticketInfo: [],
@@ -7481,14 +7534,17 @@ function getMeasurementPhotoCurrentLabel(group) {
 }
 
 function buildMeasurementPhotoTimelineEntries(photoGroups) {
-  return photoGroups.map((group, index) => ({
-    id: group.id,
-    group,
-    orderLabel: `${index + 1}`,
-    submittedAt: group.submittedAt,
-    title: group.stageLabel,
-    photoLabel: getMeasurementPhotoCurrentLabel(group),
-  }));
+  // 番号は古い方から #1, #2…（何回目の写真か分かるように）。並びは新しいものを上に（院長 2026-12-08）
+  return photoGroups
+    .map((group, index) => ({
+      id: group.id,
+      group,
+      orderLabel: `${index + 1}`,
+      submittedAt: group.submittedAt,
+      title: group.stageLabel,
+      photoLabel: getMeasurementPhotoCurrentLabel(group),
+    }))
+    .reverse();
 }
 
 function renderMeasurementSummaryCards(measurements) {
@@ -7733,7 +7789,7 @@ function renderMeasurementPhotoTimeline(entries) {
                 <div class="measurement-photo-entry-order">#${escapeHtml(entry.orderLabel)}</div>
                 <strong>${escapeHtml(entry.title)}</strong>
                 <div class="meta">${escapeHtml(entry.photoLabel)}</div>
-                <div class="meta">${escapeHtml(entry.group?.dateOnly ? String(formatDate(entry.submittedAt)).split(" ")[0] : formatDate(entry.submittedAt))}</div>
+                ${entry.group?.dateOnly ? "" : `<div class="meta">${escapeHtml(formatDate(entry.submittedAt))}</div>`}
               </button>
               ${
                 entry.id === appState.selectedMeasurementPhotoComparisonId
@@ -7845,7 +7901,7 @@ function renderMeasurements() {
 
       <article class="history-card">
         <strong>計測写真一覧</strong>
-        <div class="meta">${Array.isArray(appState.measurementPhotoDays) ? "計測した日の順に並んでいます" : "アンケートでアップロードした順に並んでいます"}。見たい項目のボタンを押すと、すぐ下に計測写真が表示されます。</div>
+        <div class="meta">${Array.isArray(appState.measurementPhotoDays) ? "新しい計測日が上に並んでいます" : "新しいものが上に並んでいます"}。見たい項目のボタンを押すと、すぐ下に計測写真が表示されます。</div>
         ${renderMeasurementPhotoTimeline(photoTimelineEntries)}
       </article>
     </div>
