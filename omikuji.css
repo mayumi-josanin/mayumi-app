@@ -1,0 +1,160 @@
+/* 新春おみくじ（2026-12-12 院長のご依頼）。omikuji.js とセット */
+
+.omk-card {
+  margin: 12px 16px 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fff7ec 0%, #fdeee6 60%, #f6efe1 100%);
+  border: 1px solid #f0dcc4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(160, 82, 28, .08);
+}
+.omk-card-icon { width: 54px; height: 54px; flex: 0 0 54px; }
+.omk-card-body { flex: 1; min-width: 0; }
+.omk-card-title { font-weight: 700; color: #7a3f12; font-size: 15px; }
+.omk-card-sub { font-size: 12.5px; color: #8a7568; margin-top: 2px; line-height: 1.5; }
+.omk-card-btn {
+  flex: 0 0 auto; border: 0; border-radius: 999px; padding: 9px 14px; font-weight: 700; font-size: 13px;
+  background: #c8553d; color: #fff; box-shadow: 0 2px 0 #9e3e2a; cursor: pointer;
+}
+.omk-card-btn.ghost { background: #fff; color: #c8553d; border: 1px solid #e9b9a8; box-shadow: none; }
+
+/* ===== 引く画面 ===== */
+.omk-bg {
+  position: fixed; inset: 0; z-index: 3000; background: rgba(60, 40, 25, .55);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  animation: omk-fade .25s ease-out;
+}
+.omk-modal {
+  position: relative; width: 100%; max-width: 380px; max-height: calc(100vh - 32px); overflow: auto;
+  border-radius: 22px; background: #fffaf3; box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+}
+.omk-close {
+  position: absolute; top: 8px; right: 10px; z-index: 3; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .8); font-size: 20px; color: #8a7568; cursor: pointer;
+}
+.omk-stage {
+  position: relative; height: 300px; overflow: hidden; border-radius: 22px 22px 0 0;
+  background: radial-gradient(circle at 50% 115%, #f3e3c9 0 38%, transparent 39%),
+              linear-gradient(180deg, #fde9dc 0%, #fff4e6 70%, #f3e3c9 100%);
+}
+.omk-sun { position: absolute; left: 50%; top: 26px; width: 120px; height: 120px; margin-left: -60px; border-radius: 50%;
+  background: radial-gradient(circle, #ffd9a8 0%, rgba(255, 217, 168, 0) 70%); }
+.omk-title { position: absolute; top: 18px; left: 0; right: 0; text-align: center; font-weight: 800; color: #9a4a1d;
+  letter-spacing: .08em; font-size: 15px; }
+.omk-deco { position: absolute; width: 46px; opacity: .9; }
+.omk-deco.l { left: 8px; bottom: 26px; }
+.omk-deco.r { right: 8px; bottom: 30px; transform: scaleX(-1); }
+
+.omk-sheep { position: absolute; left: 50%; bottom: 22px; width: 190px; margin-left: -95px; }
+.omk-sheep.walk { animation: omk-walkin 1.6s cubic-bezier(.3, .7, .4, 1) both; }
+.omk-sheep.walk .omk-legs { animation: omk-step .2s linear 8 alternate; transform-origin: 50% 0; }
+.omk-sheep .omk-body { animation: omk-breathe 2.4s ease-in-out infinite; transform-origin: 50% 80%; }
+.omk-sheep.shake .omk-box { animation: omk-shake .16s ease-in-out 9 alternate; transform-origin: 50% 90%; }
+.omk-sheep.shake .omk-face { animation: omk-nod .32s ease-in-out 4 alternate; transform-origin: 50% 60%; }
+.omk-stick { transform: translateY(26px); opacity: 0; }
+.omk-sheep.pop .omk-stick { animation: omk-pop .55s cubic-bezier(.2, 1.4, .5, 1) forwards; }
+.omk-blink { animation: omk-blink 3.6s infinite; transform-origin: 50% 50%; }
+
+.omk-panel { padding: 16px 18px 20px; text-align: center; }
+.omk-lead { color: #6b584a; font-size: 14px; line-height: 1.7; margin: 0 0 12px; }
+.omk-btn {
+  display: block; width: 100%; border: 0; border-radius: 14px; padding: 14px; font-size: 16px; font-weight: 800;
+  background: #c8553d; color: #fff; box-shadow: 0 3px 0 #9e3e2a; cursor: pointer; letter-spacing: .05em;
+}
+.omk-btn:disabled { opacity: .6; }
+.omk-btn.sub { margin-top: 10px; background: #fff; color: #8a7568; border: 1px solid #e3d6c8; box-shadow: none; font-weight: 600; font-size: 14px; }
+.omk-err { color: #b2453a; font-size: 13px; margin: 8px 0 0; }
+
+/* 結果の紙 */
+.omk-paper-wrap { padding: 14px 18px 4px; }
+.omk-paper {
+  position: relative; margin: 0 auto; max-width: 300px; background: #fffef9; border: 2px solid #c8553d;
+  border-radius: 6px; padding: 16px 16px 18px; text-align: center; transform-origin: 50% 0;
+  box-shadow: 0 4px 14px rgba(120, 60, 20, .12);
+  background-image: repeating-linear-gradient(0deg, transparent 0 27px, rgba(200, 85, 61, .06) 27px 28px);
+}
+.omk-paper.open { animation: omk-unroll .9s cubic-bezier(.2, .8, .3, 1) both; }
+.omk-paper::before, .omk-paper::after {
+  content: ""; position: absolute; left: -6px; right: -6px; height: 10px; border-radius: 5px; background: #c8553d;
+}
+.omk-paper::before { top: -7px; }
+.omk-paper::after { bottom: -7px; }
+.omk-paper-head { font-size: 12px; color: #9a4a1d; letter-spacing: .3em; }
+.omk-rank { font-size: 46px; font-weight: 900; color: #c8553d; line-height: 1.2; margin: 4px 0 6px; letter-spacing: .1em;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
+.omk-rank.big { color: #b8860b; text-shadow: 0 0 12px rgba(255, 200, 80, .6); }
+.omk-msg { font-size: 14.5px; color: #4f4338; line-height: 1.8; margin: 0; }
+.omk-prize {
+  margin: 14px auto 0; max-width: 300px; border-radius: 14px; padding: 12px 14px; background: #fff3d6;
+  border: 1px dashed #d9a441; text-align: center; animation: omk-fade .5s .6s both;
+}
+.omk-prize b { display: block; font-size: 17px; color: #7a3f12; margin: 2px 0; }
+.omk-prize small { display: block; color: #8a7568; font-size: 12.5px; line-height: 1.6; }
+.omk-prize .used { color: #8a7568; font-weight: 700; }
+
+.omk-petal { position: absolute; top: -20px; width: 12px; height: 12px; border-radius: 12px 0; background: #f7b6c2; opacity: .9;
+  animation: omk-fall 2.8s linear forwards; }
+
+@keyframes omk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes omk-walkin {
+  0% { transform: translateX(-260px); }
+  70% { transform: translateX(10px); }
+  100% { transform: translateX(0); }
+}
+@keyframes omk-step { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+@keyframes omk-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.02, .98); } }
+@keyframes omk-shake { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+@keyframes omk-nod { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes omk-pop { 0% { transform: translateY(26px); opacity: 0; } 100% { transform: translateY(-18px); opacity: 1; } }
+@keyframes omk-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes omk-unroll {
+  0% { clip-path: inset(0 0 100% 0); transform: scale(.9); }
+  100% { clip-path: inset(0 0 0 0); transform: scale(1); }
+}
+@keyframes omk-fall {
+  0% { transform: translate(0, 0) rotate(0); }
+  100% { transform: translate(var(--dx, 30px), 340px) rotate(360deg); opacity: .2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .omk-sheep.walk, .omk-sheep.walk .omk-legs, .omk-sheep .omk-body, .omk-sheep.shake .omk-box,
+  .omk-sheep.shake .omk-face, .omk-paper.open, .omk-petal, .omk-blink { animation: none !important; }
+  .omk-sheep.pop .omk-stick { animation: none; transform: translateY(-18px); opacity: 1; }
+}
+
+/* ===== 絵（画像）の羊（2026-12-12 院長が Gemini で作った絵）===== */
+/* 羊の絵 400x543。前足は横 43%・58%、縦 64.5% のあたり。筒はその間に持たせる */
+.omk-sheep.has-img { width: 168px; margin-left: -84px; bottom: 14px; }
+.omk-img-wrap { position: relative; width: 100%; }
+.omk-body-img { display: block; width: 100%; height: auto; animation: omk-breathe 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.omk-sheep.has-img.walk .omk-img-wrap { animation: omk-hop .32s ease-in-out 5 alternate; }
+.omk-img-box { position: absolute; left: 38.5%; width: 24%; top: 50%; transform-origin: 50% 95%; }
+.omk-img-box img { position: relative; display: block; width: 100%; height: auto; z-index: 1;
+  filter: drop-shadow(0 2px 2px rgba(120, 70, 30, .18)); }
+.omk-img-stick { position: absolute; z-index: 0; left: 47%; top: 2%; width: 7%; height: 34%; border-radius: 3px;
+  background: linear-gradient(180deg, #c8553d 0 18%, #d9b27c 18% 100%); }
+.omk-hoof { position: absolute; z-index: 2; top: 37%; width: 34%; height: 13%; border-radius: 50% 50% 45% 45%;
+  background: #8f6e57; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .12); }
+.omk-hoof.l { left: -16%; transform: rotate(18deg); }
+.omk-hoof.r { right: -16%; transform: rotate(-18deg); }
+@keyframes omk-hop { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .omk-body-img, .omk-sheep.has-img.walk .omk-img-wrap { animation: none !important; }
+}
+
+/* ===== マイページ・景品を使う（2026-12-12）===== */
+.omk-mypage { margin: 14px 16px 0; padding: 14px 16px 16px; border-radius: 16px; text-align: center;
+  background: linear-gradient(135deg, #fff7ec 0%, #fdeee6 100%); border: 1px solid #f0dcc4; }
+.omk-mypage-head { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; color: #7a3f12; font-size: 14px; }
+.omk-mypage-icon { display: inline-block; width: 30px; height: 30px; }
+.omk-mypage-icon img, .omk-mypage-icon svg { width: 100%; height: 100%; object-fit: contain; }
+.omk-mypage-rank { font-size: 34px; font-weight: 900; color: #c8553d; margin: 2px 0 4px; letter-spacing: .1em;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
+.omk-use-btn { display: block; width: 100%; margin: 10px 0 4px; border: 0; border-radius: 12px; padding: 12px;
+  font-size: 15px; font-weight: 800; background: #6f8f5b; color: #fff; box-shadow: 0 3px 0 #557146; cursor: pointer; }
+.omk-use-btn:disabled { opacity: .6; }
+.omk-prize .omk-use-note { font-size: 11.5px; }
+.omk-card-icon img { width: 100%; height: 100%; object-fit: contain; }

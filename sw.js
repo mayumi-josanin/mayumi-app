@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mayumi-app-v106';
+const CACHE_NAME = 'mayumi-app-v107';
 // 同一オリジンに管理者アプリ (/admin/) の Service Worker も同居しているため、
 // 後片付けはお客様アプリ自身のキャッシュだけに限定する。
 const CACHE_PREFIX = 'mayumi-app-';
@@ -9,6 +9,8 @@ const ASSETS = [
   './app.js',
   './lecture-survey.js',
   './lecture-survey.css',
+  './omikuji.js',
+  './omikuji.css',
   './style.css',
   // icon.png（4.7MB）は配らない。入れる方全員が読むことになっていた（2026-09-13）
   './icons/icon-180.png',
