@@ -201,8 +201,10 @@
         : esc(d.message);
       btn = '<button type="button" class="omk-card-btn ghost" data-omk-open>結果を見る</button>';
     } else if (!o.signedIn) {
-      sub = 'おみくじを引くには、入口の画面からログインし直してください。';
-      btn = '';
+      // ログインの札が無い・切れている方（前のログインから90日たった方など）。
+      // ボタン1つで入口へ。入り直してアプリに戻ると、おみくじの画面が自動で開く（院長「いちばん大事」2026-12-12）
+      sub = 'おみくじを引くには、もう一度ログインが必要です。「ログインし直す」から入り直すと、すぐ引けます。';
+      btn = '<button type="button" class="omk-card-btn" data-omk-relogin>ログインし直す</button>';
     } else {
       sub = endLabel(o) + 'まで・おひとりさま1回。羊がおみくじを運んできます🐑';
       btn = '<button type="button" class="omk-card-btn" data-omk-open>引く</button>';
@@ -213,6 +215,8 @@
       '<div class="omk-card-sub">' + sub + '</div></div>' + btn;
     var b = cardEl.querySelector('[data-omk-open]');
     if (b) b.addEventListener('click', openModal);
+    var r = cardEl.querySelector('[data-omk-relogin]');
+    if (r) r.addEventListener('click', relogin);
   }
 
   function renderAll() {
@@ -305,6 +309,42 @@
     }
   }
 
+  // ===== ログインし直す =====
+  // 入口（start/）は、ログインの記録が残っていると「アプリ一覧」を出して札を出し直さない。
+  // そこで、ログインの記録と切れた札だけを手放してから入口へ行く（入口のログアウトと同じ2つ。
+  // ほかの持ち物には触らない）。戻ってきたら、印を見ておみくじの画面を自動で開く。
+  var RETURN_KEY = 'omikuji_return_after_login';
+
+  async function relogin() {
+    var msg = '入口の画面で、いつものお名前とパスコードでログインしてください。\n' +
+      'ログインしたら「まゆみ助産院アプリ」を開くと、おみくじの画面に戻ります。';
+    var ok = true;
+    try {
+      if (typeof showAppConfirm === 'function') {
+        ok = await showAppConfirm(msg, { title: 'ログインし直します', confirmLabel: '入口へ進む', cancelLabel: 'やめる' });
+      } else {
+        ok = window.confirm(msg);
+      }
+    } catch (e) { }
+    if (!ok) return;
+    try {
+      localStorage.setItem(RETURN_KEY, String(Date.now()));
+      localStorage.removeItem('mayumi_launcher_session');
+      localStorage.removeItem('mayumi_member_auth_token');
+    } catch (e) { }
+    location.href = 'start/';
+  }
+
+  // 入り直して戻ってきたか（1時間以内の印だけ見る）。見たら印は消す
+  function cameBackFromLogin() {
+    try {
+      var at = Number(localStorage.getItem(RETURN_KEY) || 0);
+      if (!at) return false;
+      localStorage.removeItem(RETURN_KEY);
+      return Date.now() - at < 3600000;
+    } catch (e) { return false; }
+  }
+
   async function refresh() {
     if (!memberId()) return;
     try {
@@ -312,6 +352,9 @@
       if (!json || json.status !== 'ok') return;
       current = json.omikuji || null;
       renderAll();
+      if (current && current.signedIn && current.state === 'open' && !current.draw && cameBackFromLogin()) {
+        setTimeout(openModal, 600);
+      }
     } catch (e) {
       console.error('omikuji status error:', e);
     }
@@ -410,6 +453,13 @@
       // 振っている間に結果を受け取る（振る時間は最低 1.5 秒）
       var results = await Promise.all([post({ type: 'drawOmikuji', key: current.key }), wait(1500)]);
       var json = results[0];
+      if (json && json.code === 'auth') {
+        // 引こうとしたときに札が切れていた。カードを「ログインし直す」に替えて、画面を閉じる
+        current.signedIn = false;
+        closeModal();
+        relogin();
+        return;
+      }
       if (!json || json.status !== 'ok' || !json.omikuji || !json.omikuji.draw) {
         throw new Error((json && json.message) || 'おみくじを引けませんでした。');
       }
