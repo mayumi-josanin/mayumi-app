@@ -1915,6 +1915,12 @@ function getRewardGachaPrizeContent(prizeMeta) {
   return rewardName || 'プレゼント';
 }
 
+// 景品の写真（院長 2026-12-14）。管理画面の月別ガチャ特典設定で上げた写真の住所だけを通す
+function safeRewardGachaImageUrl(value) {
+  const url = String(value || '').trim();
+  return /^https?:\/\//.test(url) ? url : '';
+}
+
 function normalizeRewardGachaPrizeConfig(prizes) {
   const fallbackByKey = {};
   DEFAULT_REWARD_GACHA_PRIZE_POOL.forEach(function (prize) {
@@ -1933,6 +1939,7 @@ function normalizeRewardGachaPrizeConfig(prizes) {
     normalized[key] = {
       content: String(prize.content || '').trim(),
       note: String(prize.note || '').trim(),
+      image: safeRewardGachaImageUrl(prize.image),
       probability: sortedProbabilities[index]
     };
   });
@@ -1953,6 +1960,7 @@ function buildRewardGachaPrizePoolFromConfig(configEntry) {
       accentColor: basePrize.accentColor,
       message: basePrize.message,
       note: String(savedPrize.note || '').trim(),
+      image: safeRewardGachaImageUrl(savedPrize.image),
       weight: normalizeRewardGachaProbability(savedPrize.probability, basePrize.weight)
     };
   });
@@ -2012,6 +2020,7 @@ function buildRewardGachaOtherPrizesHtml(activePrizeKey) {
     otherPrizes.map(function (prize) {
       return `
         <div class="gacha-result-lineup-item">
+          ${prize.image ? `<img src="${escapeHtml(prize.image)}" alt="" loading="lazy" style="display:block;width:64px;height:64px;object-fit:cover;border-radius:10px;margin:0 auto 6px;">` : ''}
           <span class="gacha-result-lineup-rank" style="color:${prize.accentColor};">${escapeHtml(prize.rankLabel)}</span>
           <span class="gacha-result-lineup-name">${escapeHtml(getRewardGachaPrizeContent(prize))}</span>
         </div>
@@ -2167,7 +2176,22 @@ function showRewardGachaResult(prizeMeta, options) {
   const expiryText = rewardEntry && rewardEntry.expiryDate ? formatCustomerDateYmd(rewardEntry.expiryDate) : '';
 
   if (gift) {
-    gift.textContent = '🎁';
+    // 景品の写真があれば 🎁 の代わりに出す（院長 2026-12-14）。当たった時の写真（特典に残したもの）を先に使う
+    const photo = safeRewardGachaImageUrl(rewardEntry && rewardEntry.rewardImage) || safeRewardGachaImageUrl(prize.image);
+    if (photo) {
+      gift.innerHTML = `<img src="${escapeHtml(photo)}" alt="${escapeHtml(prizeContent)}" style="display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;">`;
+      gift.style.padding = '0';
+      gift.style.overflow = 'hidden';
+      // 写真は 🎁 の枠より大きめに（商品が分かるように）
+      gift.style.width = '180px';
+      gift.style.height = '180px';
+    } else {
+      gift.textContent = '🎁';
+      gift.style.padding = '';
+      gift.style.overflow = '';
+      gift.style.width = '';
+      gift.style.height = '';
+    }
   }
 
   if (result) result.style.display = 'block';
