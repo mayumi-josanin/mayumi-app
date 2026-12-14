@@ -1700,7 +1700,9 @@ function normalizeSingleReward(reward, index) {
       String(reward.used || '').toLowerCase() === 'true' ||
       !!normalizeRewardDateTime(reward.usedAt)
     ),
-    usedAt: normalizeRewardDateTime(reward && reward.usedAt)
+    usedAt: normalizeRewardDateTime(reward && reward.usedAt),
+    // 当たった景品の写真（院長 2026-12-14）。ここで落とすと、同期で送り返したときにサーバーからも消える
+    rewardImage: safeRewardGachaImageUrl(reward && reward.rewardImage)
   };
 }
 
@@ -2422,6 +2424,36 @@ function renderStampGrid(id, count) {
   }
 }
 
+// スタンプが7〜9個の方に、今月の特典ルーレットの景品を小さく並べる（院長 2026-12-14）。
+// 「あれが当たるかも」と思っていただき、次のご来院につなげる。10個そろったら出さない（ルーレットのボタンが出るため）
+function renderStampPrizePreview(rem) {
+  const footer = document.getElementById('homeStampMsg') && document.getElementById('homeStampMsg').closest('.stamp-footer');
+  if (!footer) return;
+  let box = document.getElementById('homeStampPrizePreview');
+  const show = rem > 0 && rem <= 3 && Array.isArray(REWARD_GACHA_PRIZE_POOL) && REWARD_GACHA_PRIZE_POOL.length;
+  if (!show) {
+    if (box) box.remove();
+    return;
+  }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'homeStampPrizePreview';
+    box.style.cssText = 'margin:10px 0 4px;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,#fffaf0,#fdf1e6);border:1px solid rgba(212,183,140,0.35);';
+    footer.parentNode.insertBefore(box, footer.nextSibling);
+  }
+  const items = REWARD_GACHA_PRIZE_POOL.map(function (prize) {
+    const photo = safeRewardGachaImageUrl(prize.image);
+    const pic = photo
+      ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" style="display:block;width:54px;height:54px;object-fit:cover;border-radius:10px;margin:0 auto 4px;">`
+      : `<div style="width:54px;height:54px;border-radius:10px;margin:0 auto 4px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;">🎁</div>`;
+    return `<div style="flex:1;min-width:0;text-align:center;">${pic}
+      <div style="font-size:11px;font-weight:700;color:${prize.accentColor};">${escapeHtml(prize.rankLabel)}</div>
+      <div style="font-size:10.5px;color:var(--text-light);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">${escapeHtml(getRewardGachaPrizeContent(prize))}</div></div>`;
+  }).join('');
+  box.innerHTML = `<div style="font-size:12px;font-weight:700;color:var(--sage-dark);margin-bottom:8px;">🎯 あと${rem}回で特典ルーレット！今月の景品</div>
+    <div style="display:flex;gap:6px;">${items}</div>`;
+}
+
 function updateStampUI() {
   renderStampGrid('homeStampGrid', stampCount);
 
@@ -2454,6 +2486,7 @@ function updateStampUI() {
 
   const elMsg = document.getElementById('homeStampMsg');
   if (elMsg) elMsg.innerHTML = msg;
+  renderStampPrizePreview(rem);
 
   const cardLabel = document.getElementById('homeStampCardLabel');
   if (cardLabel) cardLabel.textContent = `${stampCardNum}枚目`;
@@ -2719,7 +2752,8 @@ function renderEarnedRewards() {
       cardStyle = 'background:#f9f9f9; border:1px solid #ddd; opacity:0.6;';
     } else {
       statusHtml = '<span style="font-size:11px; padding:3px 8px; border-radius:12px; background:var(--primary); color:#fff;">🎁 未使用</span>';
-      btnHtml = `<button class="btn primary" style="padding:6px 12px; font-size:12px; margin-top:10px;" onclick='useReward(${JSON.stringify(reward.id)})'>使用する</button>`;
+      btnHtml = `<button class="btn primary" style="padding:6px 12px; font-size:12px; margin-top:10px;" onclick='useReward(${JSON.stringify(reward.id)})'>使用する</button>
+        <div style="font-size:11px; color:var(--text-light); text-align:center; margin-top:6px;">受付のスタッフの前で押してください</div>`;
     }
 
     const earnedStr = formatCustomerDateYmd(reward.earnedDate);
@@ -2747,6 +2781,7 @@ function renderEarnedRewards() {
           <span style="font-weight:600; font-size:12px; color:var(--text-main); background:rgba(181, 201, 168, 0.2); padding:4px 10px; border-radius:100px;">スタンプ ${reward.cardNum}枚目 特典</span>
           ${statusHtml}
         </div>
+        ${safeRewardGachaImageUrl(reward.rewardImage) ? `<img src="${escapeHtml(safeRewardGachaImageUrl(reward.rewardImage))}" alt="" loading="lazy" style="display:block;width:100%;max-width:220px;aspect-ratio:1/1;object-fit:cover;border-radius:14px;margin:0 auto 12px;">` : ''}
         <div style="font-size:18px; font-weight:bold; color:var(--text-dark); margin-bottom:10px;">${rewardTitle}</div>
         ${rewardNoteHtml}
         <div style="font-size:13px; color:var(--sage-dark); font-weight:500; line-height:1.5; margin-bottom:12px; padding:10px; background:var(--cream); border-radius:8px;">
@@ -3251,6 +3286,8 @@ async function loadCurrentMonthlyReward() {
   } catch (err) {
     console.log('loadCurrentMonthlyReward error:', err);
   }
+  // 景品が読めたら、スタンプカードの「今月の景品」を描き直す
+  try { renderStampPrizePreview(Math.max(0, 10 - stampCount)); } catch (e) { }
   return CURRENT_MONTHLY_REWARD;
 }
 
