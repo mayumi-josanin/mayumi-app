@@ -3291,6 +3291,25 @@ async function loadCurrentMonthlyReward() {
   return CURRENT_MONTHLY_REWARD;
 }
 
+// 誕生月のスタンプ（院長 2026-12-14）。サーバーが朝に1個足し、ここで「おめでとう」を1回だけ出す。
+// スタンプそのものは adminSetAt の合図でサーバーの数がそのまま入る（このあとの処理）。ここは見せるだけ
+const BIRTHDAY_STAMP_SEEN_KEY = 'birthday_stamp_celebrated';
+function celebrateBirthdayStamp(dateText) {
+  const day = String(dateText || '').trim();
+  if (!day) return;
+  try {
+    if (localStorage.getItem(BIRTHDAY_STAMP_SEEN_KEY) === day) return;
+    localStorage.setItem(BIRTHDAY_STAMP_SEEN_KEY, day);
+  } catch (e) { return; }
+  setTimeout(function () {
+    try { triggerConfetti(); } catch (e) { }
+    showAppAlert('いつもまゆみ助産院をご利用いただき、ありがとうございます。\nお誕生月のお祝いに、来院スタンプを1個プレゼントしました🌸\n\nすてきな1年になりますように。', {
+      title: '🎂 お誕生月おめでとうございます',
+      confirmLabel: 'ありがとう'
+    });
+  }, 1800);
+}
+
 async function loadStampRewards() {
   await loadCurrentMonthlyReward();
   const localStatus = getLocalRewardStatus();
@@ -3298,6 +3317,7 @@ async function loadStampRewards() {
     const remote = await getFromGAS('getUserRewardStatus', { memberId: _profile.memberId });
     if (remote && remote.status === 'ok') {
       applyAwarenessSurveyAnswered(remote.surveyAnswered === true);
+      celebrateBirthdayStamp(remote.birthdayStampDate);
     }
     // 通常はスタンプ数を max(サーバー, 端末) で統合し、圏外で押した分が消えないようにしている。
     // ただし管理者が訂正した直後だけは、その max のせいで減算が端末の古い値に戻されてしまう。
