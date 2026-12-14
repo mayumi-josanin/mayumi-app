@@ -5664,6 +5664,15 @@ async function ensureOneSignalAppScope(oneSignal) {
   } catch (e) {
     console.error('OneSignal app scope tag error:', e);
   }
+  // 会員番号の目印（院長 2026-12-14）。サーバーが「この方だけ」に送るときの宛先になる
+  // （誕生月・特典の期限・絞り込みの通知）。会員の記録の「通知の届け先」には端末の番号が入らず
+  // true になっている方がほとんどで、1人ずつの通知が届いていなかった。開くたびに付け直す（別の方に替わっても正しくなる）
+  try {
+    const memberId = (typeof _profile !== 'undefined' && _profile && _profile.memberId) ? String(_profile.memberId) : '';
+    if (memberId) await oneSignal.User.addTag('mayumi_member_id', memberId);
+  } catch (e) {
+    console.error('OneSignal member tag error:', e);
+  }
 }
 
 async function syncWebPushState(options) {
