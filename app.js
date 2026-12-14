@@ -2182,15 +2182,23 @@ function showRewardGachaResult(prizeMeta, options) {
       gift.innerHTML = `<img src="${escapeHtml(photo)}" alt="${escapeHtml(prizeContent)}" style="display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;">`;
       gift.style.padding = '0';
       gift.style.overflow = 'hidden';
-      // 写真は 🎁 の枠より大きめに（商品が分かるように）
-      gift.style.width = '180px';
-      gift.style.height = '180px';
+      // 写真は 🎁 の枠（.gacha-result-illust 110px）より大きめに（商品が分かるように）
+      gift.style.width = '100%';
+      gift.style.height = '100%';
+      if (gift.parentElement) {
+        gift.parentElement.style.width = '180px';
+        gift.parentElement.style.height = '180px';
+      }
     } else {
       gift.textContent = '🎁';
       gift.style.padding = '';
       gift.style.overflow = '';
       gift.style.width = '';
       gift.style.height = '';
+      if (gift.parentElement) {
+        gift.parentElement.style.width = '';
+        gift.parentElement.style.height = '';
+      }
     }
   }
 
