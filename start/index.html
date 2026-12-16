@@ -150,6 +150,27 @@
       </p>
     </form>
 
+    <!-- **スマホのブラウザのままでは登録させない**（院長 2026-12-16）。
+         ブラウザで登録 → ホーム画面に追加 → アイコンからもう一度登録、で会員が二重にできていた。
+         iPhone はブラウザとホーム画面のアイコンで記録の置き場所が別なので、ブラウザで登録しても
+         アイコンの方には引き継がれない。登録はアイコンから開いたときだけにする。
+         ホーム画面に追加できない機種の方のために、逃げ道（このまま登録する）は残す。パソコンは今まで通り -->
+    <div id="registerGate" hidden>
+      <p class="notice" style="display:block">📱 <strong>先にホーム画面に追加してください</strong></p>
+      <p style="font-size:14px;margin:10px 0 0">
+        ご登録は、ホーム画面にできた<strong>「まゆみ助産院」のアイコンから開いて</strong>行ってください。<br>
+        この画面のまま登録すると、アイコンから開いたときにもう一度登録することになり、
+        スタンプなどの記録が分かれてしまいます。
+      </p>
+      <a class="primary" id="gateGuide" href="../hajimekata/" style="display:block;text-align:center;text-decoration:none;margin-top:16px;padding:14px;border-radius:12px;background:var(--sage);color:#fff;font-weight:700">ホーム画面への追加のしかたを見る</a>
+      <p class="note">すでにご登録のある方は、上の「ログイン」からお入りいただけます。</p>
+      <details style="margin-top:14px;font-size:13px;color:var(--muted)">
+        <summary>ホーム画面に追加できない方はこちら</summary>
+        <p style="margin:8px 0">機種によっては追加できないことがあります。その場合は、このまま登録してください。</p>
+        <button class="quiet" type="button" id="gateSkip" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#fff">このまま登録する</button>
+      </details>
+    </div>
+
     <form id="registerForm" hidden>
       <label>お名前（漢字・フルネーム）
         <input name="name" type="text" autocomplete="name" required />
@@ -368,11 +389,26 @@
     el.hidden = !message;
   }
 
+  // スマホのブラウザで開いているか（ホーム画面のアイコンから開いていない）。
+  // 登録はアイコンから開いたときだけにする（上の registerGate の説明）
+  var gateOpened = false;
+  function shouldGateRegister() {
+    if (gateOpened) return false;
+    var ua = navigator.userAgent || '';
+    var standalone = (window.navigator.standalone === true) ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (standalone) return false;
+    var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return isIOS || /Android/.test(ua);
+  }
+
   function showTab(which) {
     var isRegister = which === 'register';
+    var gate = isRegister && shouldGateRegister();
     $('tabRegister').setAttribute('aria-selected', String(isRegister));
     $('tabLogin').setAttribute('aria-selected', String(!isRegister));
-    $('registerForm').hidden = !isRegister;
+    $('registerGate').hidden = !gate;
+    $('registerForm').hidden = !isRegister || gate;
     $('loginForm').hidden = isRegister;
   }
 
@@ -946,6 +982,7 @@
 
   $('tabLogin').addEventListener('click', function () { showTab('login'); });
   $('tabRegister').addEventListener('click', function () { showTab('register'); });
+  $('gateSkip').addEventListener('click', function () { gateOpened = true; showTab('register'); });
   $('logoutButton').addEventListener('click', logout);
 
   // 前回のログインが残っていれば、そのままアプリ選択を表示する。

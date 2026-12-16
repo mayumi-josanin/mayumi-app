@@ -313,6 +313,14 @@
     return;
   }
 
+  // **LINE は、アドレスに openExternalBrowser=1 が付いていると外のブラウザで開き直す。**
+  // （LINE の決まった仕組み。院長 2026-12-16「ブラウザで開かずに登録してしまう方が多い」）
+  // 一度付けて戻ってきたのにまだ LINE の中なら、下の手順を出す（何度も飛ばさない）
+  if (inapp === 'LINE' && !/[?&]openExternalBrowser=1/.test(location.search)) {
+    location.replace(location.pathname + (location.search ? location.search + '&' : '?') + 'openExternalBrowser=1' + location.hash);
+    return;
+  }
+
   if (inapp || iosOtherBrowser) {
     document.getElementById('inapp-name').textContent = inapp || 'このブラウザ';
     var browser = isIOS ? 'Safari' : 'Chrome';

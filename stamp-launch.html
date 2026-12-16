@@ -4,11 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>来院スタンプを開いています</title>
+  <title>来院スタンプ｜まゆみ助産院</title>
   <!-- icon.png は 4.7MB。入口・はじめ方と同じく実サイズの小さい画像に（2026-09-13） -->
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
   <style>
     :root {
       --bg: #f7f3ec;
@@ -167,86 +167,47 @@
         transform: rotate(360deg);
       }
     }
+    .steps { text-align: left; margin: 22px 0 0; padding: 0; list-style: none; counter-reset: n; }
+    .steps li { counter-increment: n; position: relative; padding: 12px 12px 12px 52px; margin-top: 10px;
+      background: var(--accent-soft); border-radius: 16px; }
+    .steps li::before { content: counter(n); position: absolute; left: 12px; top: 12px; width: 28px; height: 28px;
+      border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; text-align: center; line-height: 28px; }
+    .steps b { display: block; font-size: 15px; line-height: 1.6; }
+    .steps span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 
 <body>
-  <main class="card">
-    <img class="logo" src="icon.png" alt="まゆみ助産院">
-    <h1>来院スタンプを開いています</h1>
-    <p class="lead">
-      標準カメラで読み取った場合は、<br>
-      アプリを起動してアプリのカメラを起動してQRコードを読み取るようにしてください。
-    </p>
-    <div id="launchStatus" class="status">アプリを開いています...</div>
-    <div class="spinner" aria-hidden="true"></div>
-
-    <section id="fallbackPanel" class="fallback">
-      <h2>アプリが開かない場合</h2>
-      <p>
-        アプリを起動して、アプリ内の「カメラを起動して読み取る」から同じQRコードを読み取ってください。<br>
-        標準カメラで読み取っただけでは来院スタンプは付きません。
-      </p>
-      <div class="actions">
-        <button id="openAppBtn" class="btn btn-primary" type="button">アプリを開く</button>
-      </div>
-      <div class="tiny">
-        iPhone標準カメラからホーム画面追加アプリを直接開けない端末では、この画面で止まる場合があります。
-      </div>
-    </section>
+  <!-- 来院スタンプのQRの行き先（院長 2026-12-16 に作り直し）。
+       **スタンプはアプリの中のカメラで読んだときにだけ押される。**スマホの標準カメラで読むと、ここがブラウザで開く。
+       前は mayumijosanin:// でアプリを開こうとしていたが、ホーム画面に追加したアプリにはこの呼び名が無く、
+       iPhone では何も起きないか「開けません」と出て止まっていた。
+       ・アプリの中でここが開いたとき（Android は、ホーム画面のアプリがQRのリンクを受け取ることがある）
+         → そのままアプリの本体へ進み、スタンプを押す
+       ・ブラウザで開いたとき → 「まだ押されていません」と、押しかたを大きく出す -->
+  <main class="card" id="guide">
+    <img class="logo" src="icons/icon-180.png" alt="まゆみ助産院">
+    <h1>スタンプは<br><span style="color:#c0392b">まだ押されていません</span></h1>
+    <p class="lead">スマホのカメラで読み取ると、この画面が開きます。<br>
+      来院スタンプは、<strong>まゆみ助産院アプリの中のカメラ</strong>で読み取ったときに押されます。</p>
+    <ol class="steps">
+      <li><b>ホーム画面の「まゆみ助産院」のアイコンを開く</b><span>この画面は閉じてかまいません</span></li>
+      <li><b>ホームの「📷 カメラを起動して読み取る」を押す</b></li>
+      <li><b>もう一度、同じQRコードを読み取る</b><span>「スタンプを押しました」と出たら完了です</span></li>
+    </ol>
+    <p class="tiny">アプリをまだ入れていない方は、受付にお声がけください。</p>
   </main>
-
   <script>
     (function () {
-      const params = new URLSearchParams(window.location.search);
-      const appUrl = 'mayumijosanin://stamp?open=home';
-      const fallbackPanel = document.getElementById('fallbackPanel');
-      const launchStatus = document.getElementById('launchStatus');
-      const openAppBtn = document.getElementById('openAppBtn');
-      let fallbackTimer = null;
-
-      function clearFallbackTimer() {
-        if (!fallbackTimer) return;
-        window.clearTimeout(fallbackTimer);
-        fallbackTimer = null;
+      var standalone = (window.navigator.standalone === true) ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      if (standalone) {
+        // アプリの中で開いた → 本体へ。本体が action=add_stamp を見てスタンプを押す（1日1回の確かめも本体がする）
+        document.getElementById('guide').hidden = true;
+        location.replace('./index.html' + location.search);
       }
-
-      function scheduleFallback() {
-        clearFallbackTimer();
-        fallbackTimer = window.setTimeout(function () {
-          fallbackPanel.classList.add('active');
-          launchStatus.textContent = 'アプリを起動して、アプリ内カメラで同じQRコードを読み取ってください';
-        }, 1800);
-      }
-
-      function openApp() {
-        launchStatus.textContent = 'アプリを開いています...';
-        fallbackPanel.classList.remove('active');
-        scheduleFallback();
-
-        const iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.src = appUrl;
-        document.body.appendChild(iframe);
-        window.setTimeout(function () {
-          iframe.remove();
-        }, 1200);
-
-        window.location.href = appUrl;
-      }
-
-      openAppBtn.addEventListener('click', function () {
-        openApp();
-      });
-
-      window.addEventListener('pagehide', clearFallbackTimer);
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) clearFallbackTimer();
-      });
-
-      openApp();
     })();
   </script>
 </body>
-
 </html>
