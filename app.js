@@ -9537,7 +9537,9 @@ const RESERVATION_SITE_URL = 'https://liff.line.me/2011155691-7JvgSpyH/';
 // 行き先は LIFF のうしろに go/menu/番号/ を付けたもの。LIFF はその道を予約サイトへそのまま渡す。
 // go/menu/ はコースの選べるまとまり（母乳外来の初診・再診、鍼灸の30・45・60分）ならまとまりの画面へ送る。
 // イベントは今まで通り EVENT_BOOKING_ON_SITE（false＝公式LINE）に従う
-const MENU_BOOKING_ON_SITE = true;
+// **2027年4月までは false**（院長 2026-12-18「ポチコから予約をできるようにしているので4月までは LINE に」）。
+// 4月に LINE と予約システムをつないで使い始める日に true にして公開する。結んだメニューはそのまま残してある
+const MENU_BOOKING_ON_SITE = false;
 
 function openReservationSite(path, event) {
   if (event) { event.stopPropagation(); event.preventDefault(); }
