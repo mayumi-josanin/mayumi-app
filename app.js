@@ -9531,6 +9531,40 @@ const RESERVATION_LINE_URL = 'https://lin.ee/o2XfGzp';
 const EVENT_BOOKING_ON_SITE = false;
 const RESERVATION_SITE_URL = 'https://liff.line.me/2011155691-7JvgSpyH/';
 
+// 通常のメニュー（母乳外来・鍼灸整体・ビジリス・訪問診療）は、予約システムのそのメニューへ直接開く
+// （院長 2026-12-18「メニュー一覧の各メニューからアプリから直接予約システムに飛べる」・同日「公開して」）。
+// 管理画面のメニュー編集で「予約システムのメニュー」を結んだメニューだけ（reserveMenuId）。結んでいなければ公式LINE。
+// 行き先は LIFF のうしろに go/menu/番号/ を付けたもの。LIFF はその道を予約サイトへそのまま渡す。
+// go/menu/ はコースの選べるまとまり（母乳外来の初診・再診、鍼灸の30・45・60分）ならまとまりの画面へ送る。
+// イベントは今まで通り EVENT_BOOKING_ON_SITE（false＝公式LINE）に従う
+const MENU_BOOKING_ON_SITE = true;
+
+function openReservationSite(path, event) {
+  if (event) { event.stopPropagation(); event.preventDefault(); }
+  const url = RESERVATION_SITE_URL + (path || '');
+  const opened = window.open(url, '_blank', 'noopener');
+  if (!opened) {
+    window.location.href = url;
+  }
+}
+
+function openMenuReservation(reserveMenuId, event) {
+  const id = parseInt(reserveMenuId, 10);
+  if (!id) { openReservationLine(event); return; }
+  openReservationSite('go/menu/' + id + '/', event);
+}
+
+// マイページの「ご予約の確認・変更」→ 予約システムの「ご予約の一覧」
+function openMyReservations(event) {
+  openReservationSite('mine/', event);
+}
+
+function showReserveEntry() {
+  const box = document.getElementById('reserveEntry');
+  if (box) box.hidden = !MENU_BOOKING_ON_SITE;
+}
+document.addEventListener('DOMContentLoaded', showReserveEntry);
+
 function openEventReservation(event) {
   if (event) { event.stopPropagation(); event.preventDefault(); }
   const opened = window.open(RESERVATION_SITE_URL, '_blank', 'noopener');
@@ -9569,13 +9603,23 @@ function buildMenuNameBadgeMarkup(menu) {
   return parts.length ? ' ' + parts.join(' ') : '';
 }
 
+// 予約するボタンの行き先。イベントは EVENT_BOOKING_ON_SITE に従う。
+// 通常メニューは結んだ予約システムのメニューへ直接。結んでいなければ公式LINE
+function menuReservationHandler(menu) {
+  if (getMenuGroup(menu) === MENU_EVENT_CATEGORY) {
+    return EVENT_BOOKING_ON_SITE ? 'openEventReservation(event)' : 'openReservationLine(event)';
+  }
+  const id = parseInt(menu && menu.reserveMenuId, 10);
+  if (MENU_BOOKING_ON_SITE && id) return 'openMenuReservation(' + id + ', event)';
+  return 'openReservationLine(event)';
+}
+
 function buildMenuReservationButtonMarkup(menu) {
   if (!shouldShowMenuReservationButton(menu)) return '';
   // イベントを予約サイトへ進めるのは、院長が始めると決めてから（2026-11-22「予約システムに飛ぶのはまだ」）。
   // それまでは全部公式LINE。始めるときは EVENT_BOOKING_ON_SITE を true にする
-  const handler = EVENT_BOOKING_ON_SITE && getMenuGroup(menu) === MENU_EVENT_CATEGORY ? 'openEventReservation(event)' : 'openReservationLine(event)';
   return `
-                <button type="button" class="menu-book-btn" onclick="${handler}">予約する</button>`;
+                <button type="button" class="menu-book-btn" onclick="${menuReservationHandler(menu)}">予約する</button>`;
 }
 
 // 受付中かどうかの判定は表示と絞り込みで共通にする。
@@ -9712,6 +9756,7 @@ function openMenuDetail(idx) {
         <div class="blog-detail-title" style="margin-bottom:16px;">${escapeHtml(m.name || '')}</div>
         ${imageHtml}
         <div class="blog-detail-body managed-rich-text" style="font-size:15px; line-height:1.8; color:var(--text-main);">${formattedDesc}</div>
+        ${shouldShowMenuReservationButton(m) ? `<button type="button" class="btn primary" style="margin-top:16px;" onclick="${menuReservationHandler(m)}">📅 このメニューを予約する</button>` : ''}
         <div style="margin-top:14px;">${buildFavoriteActionMarkup('menu', m)}</div>
       `;
   renderMenus();
